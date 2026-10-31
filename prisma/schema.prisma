@@ -1,0 +1,211 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Single-workspace UX in v1; every table carries workspaceId so multi-tenant is a later switch.
+
+model Workspace {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+
+  whatsapp  WhatsAppAccount[]
+  stores    ShopifyStore[]
+  contacts  Contact[]
+  automations Automation[]
+  campaigns Campaign[]
+}
+
+model WhatsAppAccount {
+  id          String   @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  // WAITING_QR | CONNECTED | RECONNECTING | LOGGED_OUT | STOPPED
+  status      String   @default("STOPPED")
+  qr          String?
+  phone       String?
+  displayName String?
+  updatedAt   DateTime @updatedAt
+}
+
+model ShopifyStore {
+  id          String   @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  domain      String
+  accessToken String   // AES-256-GCM encrypted, see src/lib/crypto.ts
+  lastSyncAt  DateTime?
+  createdAt   DateTime @default(now())
+
+  orders      Order[]
+  products    Product[]
+
+  @@unique([workspaceId, domain])
+}
+
+model Contact {
+  id          String   @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  phone       String   // E.164 without +
+  name        String?
+  email       String?
+  shopifyCustomerId String?
+  optedIn     Boolean  @default(true)
+  optOutAt    DateTime?
+  blocked     Boolean  @default(false)
+  tags        String   @default("") // comma separated
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  conversations Conversation[]
+  orders      Order[]
+  recipients  CampaignRecipient[]
+
+  @@unique([workspaceId, phone])
+}
+
+model Conversation {
+  id          String   @id @default(cuid())
+  contactId   String
+  contact     Contact  @relation(fields: [contactId], references: [id])
+  // BOT | NEEDS_HUMAN | HUMAN | RESOLVED
+  state       String   @default("BOT")
+  assignedTo  String?
+  unread      Int      @default(0)
+  lastMessageAt DateTime @default(now())
+  lastPreview String?
+  botStep     String?  // current menu/flow node
+
+  messages    Message[]
+
+  @@index([lastMessageAt])
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id])
+  direction      String   // IN | OUT
+  type           String   @default("text") // text|image|document|audio|location|product|buttons
+  body           String?
+  mediaUrl       String?
+  waId           String?  @unique
+  // QUEUED | SENT | DELIVERED | READ | FAILED (OUT only)
+  status         String   @default("QUEUED")
+  source         String   @default("agent") // agent|bot|automation|campaign|customer
+  error          String?
+  sendAfter      DateTime @default(now()) // outbox scheduling / throttling
+  createdAt      DateTime @default(now())
+
+  @@index([conversationId, createdAt])
+  @@index([status, sendAfter])
+}
+
+model Product {
+  id        String   @id @default(cuid())
+  storeId   String
+  store     ShopifyStore @relation(fields: [storeId], references: [id])
+  shopifyId String
+  title     String
+  handle    String
+  price     String
+  imageUrl  String?
+  inStock   Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@unique([storeId, shopifyId])
+}
+
+model Order {
+  id          String   @id @default(cuid())
+  storeId     String
+  store       ShopifyStore @relation(fields: [storeId], references: [id])
+  contactId   String?
+  contact     Contact? @relation(fields: [contactId], references: [id])
+  shopifyId   String
+  orderNumber String
+  total       String
+  currency    String   @default("INR")
+  itemsJson   String   // [{title, qty, price}]
+  addressJson String   // shipping address
+  isCOD       Boolean  @default(false)
+  // PENDING | CONFIRMED | CANCELLED | NO_REPLY | N/A
+  codStatus   String   @default("N/A")
+  fulfillment String   @default("UNFULFILLED")
+  financial   String   @default("PENDING")
+  trackingUrl String?
+  trackingNo  String?
+  createdAt   DateTime @default(now())
+
+  @@unique([storeId, shopifyId])
+  @@index([contactId])
+}
+
+model Automation {
+  id          String   @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  key         String   // order_created | cod_reminder | order_fulfilled | order_cancelled | order_delivered
+  name        String
+  enabled     Boolean  @default(true)
+  template    String
+  delayMinutes Int     @default(0)
+  codOnly     Boolean  @default(false)
+
+  logs        AutomationLog[]
+
+  @@unique([workspaceId, key])
+}
+
+model AutomationLog {
+  id           String   @id @default(cuid())
+  automationId String
+  automation   Automation @relation(fields: [automationId], references: [id])
+  orderId      String?
+  phone        String
+  status       String   // SENT | SKIPPED | FAILED
+  createdAt    DateTime @default(now())
+
+  // never send the same automation twice for the same order
+  @@unique([automationId, orderId])
+}
+
+model Campaign {
+  id          String   @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  name        String
+  body        String
+  imageUrl    String?
+  // DRAFT | RUNNING | PAUSED | DONE | CANCELLED
+  status      String   @default("DRAFT")
+  scheduledAt DateTime?
+  createdAt   DateTime @default(now())
+
+  recipients  CampaignRecipient[]
+}
+
+model CampaignRecipient {
+  id         String   @id @default(cuid())
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id])
+  contactId  String
+  contact    Contact  @relation(fields: [contactId], references: [id])
+  status     String   @default("PENDING") // PENDING|SENT|DELIVERED|READ|FAILED|SKIPPED
+  messageId  String?
+
+  @@unique([campaignId, contactId])
+}
+
+// Idempotency for Shopify webhooks
+model WebhookEvent {
+  id        String   @id // X-Shopify-Webhook-Id
+  topic     String
+  createdAt DateTime @default(now())
+}
