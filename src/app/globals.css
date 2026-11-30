@@ -1,83 +1,87 @@
 @import "tailwindcss";
 
 /*
- * Design language: WhatsApp Web. Flat white panels on a soft grey field, WhatsApp green for actions and
- * "connected / delivered / good", chat bubbles on the familiar doodle-free wallpaper, blue ticks for "read".
- * The old lavender/lime/brass token names are kept (other pages use them) but now point at the WhatsApp palette.
+ * Design language: calm SaaS. Black ink on white, hairline borders, one soft neutral surface, and soft tints only for
+ * status (green = good, amber = needs a look, red = problem, blue = in progress). Buttons are solid black (white in
+ * dark mode). The old lavender/lime/brass/WhatsApp token names are kept because other pages use them.
  */
 :root {
-  --bg: #f0f2f5;
-  --bg-deep: #e9edef;
+  --bg: #fafafa;
+  --bg-deep: #f4f4f5;
   --glass: #ffffff;
   --solid: #ffffff;
-  --ink: #111b21;
-  --ink-2: #3b4a54;
-  --sub: #667781;
-  --line: #e9edef;
-  --line-strong: #d1d7db;
-  --lav: #00a884; /* focus rings and accents */
-  --lav-soft: #f0f2f5; /* hover and selected rows */
-  --lime: #d9fdd3;
-  --lime-soft: #e7fce3;
-  --lime-deep: #008069;
-  --wa: #00a884;
-  --wa-ink: #008069; /* green used as text: readable on white and on the soft green */
-  --wa-soft: #d9fdd3;
-  --btn-bg: #008069;
-  --btn-bg-hover: #006d59;
+  --ink: #0a0a0a;
+  --ink-2: #3f3f46;
+  --sub: #71717a;
+  --line: #ececee;
+  --line-strong: #dcdce0;
+  --lav: #18181b; /* focus rings and accents */
+  --lav-soft: #f4f4f5; /* hover and selected rows */
+  --lime: #eaf5ee;
+  --lime-soft: #f2f8f4;
+  --lime-deep: #2d7a52;
+  --wa: #4aa57a; /* "connected / good" */
+  --wa-ink: #2d7a52; /* the same green as text: readable on white and on its soft tint */
+  --wa-soft: #eaf5ee;
+  --btn-bg: #0a0a0a;
+  --btn-bg-hover: #27272a;
   --btn-ink: #ffffff;
-  --danger: #ea0038;
-  --danger-soft: #fde8ec;
-  --amber-soft: #fff4d1;
+  --danger: #c4454d;
+  --danger-soft: #fbecee;
+  --amber-soft: #fdf3dc;
   --amber-deep: #8a6210;
-  --brass: #c79a3b;
-  --shadow: 0 1px 2px rgba(11, 20, 26, 0.1);
+  --info-soft: #e9f0fb;
+  --info-ink: #3b66b0;
+  --brass: #d9b45a;
+  --shadow: 0 1px 2px rgba(10, 10, 10, 0.05);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   /* Chat */
-  --wa-wall: #efeae2;
+  --wa-wall: #f6f6f7;
   --wa-in: #ffffff;
-  --wa-out: #d9fdd3;
-  --wa-text: #111b21;
-  --wa-bar: #f0f2f5; /* chat header and composer */
-  --wa-dark: #008069;
-  --wa-tick: #53bdeb; /* "read" */
-  --wa-link: #027eb5;
+  --wa-out: #ececf0;
+  --wa-text: #0a0a0a;
+  --wa-bar: #ffffff; /* chat header and composer */
+  --wa-dark: #18181b;
+  --wa-tick: #5b8def; /* "read" */
+  --wa-link: #2f62c2;
   color-scheme: light;
 }
 
 :root[data-theme="dark"] {
-  --bg: #0b141a;
-  --bg-deep: #111b21;
-  --glass: #111b21;
-  --solid: #202c33;
-  --ink: #e9edef;
-  --ink-2: #d1d7db;
-  --sub: #8696a0;
-  --line: #222d34;
-  --line-strong: #2a3942;
-  --lav: #00a884;
-  --lav-soft: #2a3942;
-  --lime: #005c4b;
-  --lime-soft: #103529;
-  --lime-deep: #25d366;
-  --wa: #00a884;
-  --wa-ink: #25d366;
-  --wa-soft: #103529;
-  --btn-bg: #00a884;
-  --btn-bg-hover: #06cf9c;
-  --btn-ink: #0b141a;
-  --danger: #f15c6d;
-  --danger-soft: #3a1c22;
-  --amber-soft: #3a2d14;
-  --amber-deep: #e8b955;
+  --bg: #09090b;
+  --bg-deep: #101013;
+  --glass: #111113;
+  --solid: #18181b;
+  --ink: #fafafa;
+  --ink-2: #d4d4d8;
+  --sub: #8b8b94;
+  --line: #222226;
+  --line-strong: #2f2f35;
+  --lav: #e4e4e7;
+  --lav-soft: #1f1f23;
+  --lime: #17291f;
+  --lime-soft: #121f18;
+  --lime-deep: #6fc79a;
+  --wa: #5fb98a;
+  --wa-ink: #7bcf9f;
+  --wa-soft: #14231b;
+  --btn-bg: #fafafa;
+  --btn-bg-hover: #e4e4e7;
+  --btn-ink: #09090b;
+  --danger: #e0707a;
+  --danger-soft: #2b1a1d;
+  --amber-soft: #2a2312;
+  --amber-deep: #e2bd63;
+  --info-soft: #172134;
+  --info-ink: #8fb3ee;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
-  --wa-wall: #0b141a;
-  --wa-in: #202c33;
-  --wa-out: #005c4b;
-  --wa-text: #e9edef;
-  --wa-bar: #202c33;
-  --wa-dark: #202c33;
-  --wa-link: #53bdeb;
+  --wa-wall: #0d0d10;
+  --wa-in: #1a1a1e;
+  --wa-out: #26262b;
+  --wa-text: #fafafa;
+  --wa-bar: #141417;
+  --wa-dark: #141417;
+  --wa-link: #8fb3ee;
   color-scheme: dark;
 }
 
@@ -264,45 +268,76 @@ body {
     color: var(--ink);
   }
 
-  /* ---------- tags: small mono status chips ---------- */
+  /* ---------- tags: small soft status chips ---------- */
   .tag {
-    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 font-mono text-[11px] uppercase tracking-[0.08em];
-    border: 1px solid var(--line-strong);
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium;
+    border: 1px solid var(--line);
     background: var(--bg-deep);
-    color: var(--sub);
+    color: var(--ink-2);
   }
   .tag::before {
     content: "";
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    border: 1.5px solid currentColor;
-    box-sizing: border-box;
+    background: currentColor;
+    opacity: 0.55;
   }
   .tag[data-tone="live"],
   .tag[data-tone="good"] {
-    border-color: var(--wa);
+    border-color: transparent;
     background: var(--wa-soft);
     color: var(--wa-ink);
   }
-  .tag[data-tone="live"]::before,
-  .tag[data-tone="good"]::before {
-    background: currentColor;
-  }
   .tag[data-tone="warn"] {
-    border-color: var(--brass);
+    border-color: transparent;
     background: var(--amber-soft);
     color: var(--amber-deep);
   }
   .tag[data-tone="bad"] {
-    border-color: var(--danger);
+    border-color: transparent;
     background: var(--danger-soft);
     color: var(--danger);
   }
   .tag[data-tone="info"] {
-    border-color: var(--lav);
+    border-color: transparent;
+    background: var(--info-soft);
+    color: var(--info-ink);
+  }
+
+  /* ---------- orders table (read-only, like a store admin) ---------- */
+  .orders-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+  }
+  .orders-table th {
+    position: sticky;
+    top: 0;
+    padding: 0.7rem 1rem;
+    text-align: left;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--sub);
+    background: var(--bg-deep);
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  .orders-table td {
+    padding: 0.7rem 1rem;
+    border-bottom: 1px solid var(--line);
+    vertical-align: middle;
+  }
+  .orders-table th.num,
+  .orders-table td.num {
+    text-align: right;
+  }
+  .orders-table tbody tr:hover {
     background: var(--lav-soft);
-    color: var(--ink-2);
+  }
+  .orders-table tr.is-void td {
+    color: var(--sub);
+    text-decoration: line-through;
   }
 
   /* ---------- tabs: one pill glides under the chosen tab ---------- */

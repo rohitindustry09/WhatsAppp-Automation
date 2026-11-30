@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { isAutomated } from "./automation-scope";
 
 /** Finds or creates the single conversation for a contact. */
 export async function getConversation(contactId: string) {
@@ -20,6 +21,12 @@ export interface EnqueueInput {
  * drains QUEUED rows, so the web app never talks to WhatsApp directly.
  */
 export async function enqueueMessage(input: EnqueueInput) {
+  // While the automation is limited to a list of numbers (team testing), nothing automatic goes to anyone else. A person
+  // typing in the dashboard is never limited.
+  if (input.source !== "agent") {
+    const contact = await db.contact.findUnique({ where: { id: input.contactId }, select: { phone: true } });
+    if (contact && !(await isAutomated(contact.phone))) return null;
+  }
   const conversation = await getConversation(input.contactId);
   const sendAfter = input.sendAfter ?? new Date();
 

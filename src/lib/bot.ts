@@ -13,6 +13,7 @@ import { beginAssistantCall, endAssistantCall, takeAssistantTurn } from "./assis
 import { clearAssistantError, recordAssistantError } from "./assistant-status";
 import { buildTools, searchWords } from "./assistant-tools";
 import { liveStock } from "./stock";
+import { isAutomated } from "./automation-scope";
 import { NOTIFY_ME, watchProduct } from "./restock";
 import { sessionStart, startedFresh, startFresh } from "./session";
 import { runAssistant, type AssistantInput, type AssistantOutcome, type AssistantResult, type ProductHit } from "./assistant";
@@ -705,6 +706,9 @@ async function tryAssistant({ contact, conversation, send }: Ctx, text: string):
  * Entry point for every inbound customer message. Photos and files arrive as a marker such as "[image]".
  */
 export async function handleInbound(contact: Contact, initial: Conversation, text: string) {
+  // Limited to a list of numbers (team testing): any other number is left alone. The message is already saved, so a
+  // person can read and answer it on the dashboard.
+  if (!(await isAutomated(contact.phone))) return;
   const word = norm(text);
   const send = sequencer(contact.id);
   let conversation = initial;

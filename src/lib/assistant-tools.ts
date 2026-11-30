@@ -1,4 +1,4 @@
-import type { Contact } from "@prisma/client";
+import type { Contact, Prisma } from "@prisma/client";
 import { getActiveStore } from "./active-store";
 import type { AssistantTools, CollectionHit, OrderView, ProductHit } from "./assistant";
 import { db } from "./db";
@@ -167,14 +167,22 @@ export function buildTools(contact: Contact): AssistantTools {
     );
   }
 
+  // An order is this customer's only when it is linked to them, or the number on the order is the number they are
+  // writing from (the last ten digits match). Nothing else is ever shown, whatever order number is asked for.
+  const ownOrders = (): Prisma.OrderWhereInput => {
+    const tail = contact.phone.replace(/\D/g, "").slice(-10);
+    return { OR: [{ contactId: customerId }, ...(tail.length === 10 ? [{ customerPhone: { endsWith: tail } }] : [])] };
+  };
+
   const myOrders = async (): Promise<OrderView[]> =>
-    (await db.order.findMany({ where: { contactId: customerId }, orderBy: { createdAt: "desc" }, take: MAX_ORDERS })).map(toOrderView);
+    (await db.order.findMany({ where: ownOrders(), orderBy: [{ orderedAt: "desc" }, { createdAt: "desc" }], take: MAX_ORDERS })).map(toOrderView);
 
   async function findOrder(orderNumber: string): Promise<OrderView | null> {
     const digits = orderNumber.replace(/\D/g, "");
     if (!digits) return null;
-    // "#1001", "1001" and "# 1001" are the same order; and it must be THIS customer's.
-    const row = await db.order.findFirst({ where: { contactId: customerId, orderNumber: { in: [`#${digits}`, digits, orderNumber.trim()] } } });
+    // "#1753", "1753", "TB-1753" and "# 1753" are the same order; and it must be THIS customer's.
+    const candidates = await db.order.findMany({ where: ownOrders(), orderBy: [{ orderedAt: "desc" }, { createdAt: "desc" }], take: 200 });
+    const row = candidates.find((o) => o.orderNumber.replace(/\D/g, "") === digits);
     return row ? toOrderView(row) : null;
   }
 

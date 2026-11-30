@@ -1,17 +1,17 @@
 /*
- * App shell, WhatsApp Web style: a slim icon rail on the left (white, or WhatsApp dark in dark mode) and the
+ * App shell: a slim rail on the left (white, or near-black in dark mode) and the
  * page filling the rest edge to edge. The open page is marked in WhatsApp's soft green.
  */
 .shell {
   --shell-bg: #ffffff;
-  --shell-text: #3b4a54;
-  --shell-strong: #111b21;
-  --shell-text-dim: #667781;
-  --shell-hover: rgba(11, 20, 26, 0.06);
-  --shell-hover-strong: rgba(11, 20, 26, 0.1);
-  --shell-active: #d9fdd3;
-  --shell-active-text: #008069;
-  --shell-line: #e9edef;
+  --shell-text: #3f3f46;
+  --shell-strong: #0a0a0a;
+  --shell-text-dim: #71717a;
+  --shell-hover: rgba(10, 10, 10, 0.05);
+  --shell-hover-strong: rgba(10, 10, 10, 0.09);
+  --shell-active: #f4f4f5;
+  --shell-active-text: #0a0a0a;
+  --shell-line: #ececee;
   --shell-sidebar-width: 15.5rem;
 
   position: fixed;
@@ -22,15 +22,15 @@
 }
 
 :root[data-theme="dark"] .shell {
-  --shell-bg: #111b21;
-  --shell-text: #aebac1;
-  --shell-strong: #e9edef;
-  --shell-text-dim: #8696a0;
+  --shell-bg: #0d0d10;
+  --shell-text: #a1a1aa;
+  --shell-strong: #fafafa;
+  --shell-text-dim: #8b8b94;
   --shell-hover: rgba(255, 255, 255, 0.06);
   --shell-hover-strong: rgba(255, 255, 255, 0.1);
-  --shell-active: #103529;
-  --shell-active-text: #25d366;
-  --shell-line: #222d34;
+  --shell-active: #1f1f23;
+  --shell-active-text: #fafafa;
+  --shell-line: #222226;
 }
 
 /* ---------- sidebar ---------- */
@@ -363,7 +363,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #c79a3b;
+  background: #d9b45a;
 }
 .shell-status-dot[data-on="true"] {
   background: var(--wa);

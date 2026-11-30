@@ -19,7 +19,19 @@ export interface ShopifyOrderPayload {
   payment_gateway_names?: string[];
   line_items?: { title: string; quantity: number; price: string }[];
   shipping_address?: (Address & { phone?: string }) | null;
-  customer?: { id: number; first_name?: string; last_name?: string; email?: string; phone?: string } | null;
+  billing_address?: { name?: string; phone?: string } | null;
+  customer?: { id: number; first_name?: string; last_name?: string; email?: string; phone?: string; default_address?: { phone?: string } | null } | null;
+  created_at?: string | null;
+  email?: string | null;
+  contact_email?: string | null;
+  tags?: string | null;
+  fulfillments?: { shipment_status?: string | null; tracking_number?: string | null }[];
+}
+
+/** Where the parcel is, as Shopify reports it (the latest fulfilment), or "tracking_added" when only a number exists. */
+function deliveryStatusOf(o: ShopifyOrderPayload): string {
+  const latest = [...(o.fulfillments ?? [])].reverse().find((f) => f.shipment_status || f.tracking_number);
+  return latest?.shipment_status ?? (latest?.tracking_number ? "tracking_added" : "");
 }
 
 /** Where the store's API lives. SHOPIFY_API_BASE exists only so tests can point at a fake Shopify. */
@@ -119,9 +131,11 @@ export async function shopifyGraphql(store: ShopifyStore, query: string, variabl
 /** Idempotently stores an order + its contact. Returns the stored order id. */
 export async function upsertOrder(store: ShopifyStore, o: ShopifyOrderPayload) {
   const workspace = await getWorkspace();
-  const phone = normalizePhone(o.shipping_address?.phone ?? o.phone ?? o.customer?.phone);
+  // The customer's number can be in several places (Shopify keeps it on the order, the address or the customer).
+  const phone = normalizePhone(o.shipping_address?.phone ?? o.phone ?? o.customer?.phone ?? o.billing_address?.phone ?? o.customer?.default_address?.phone);
   const name =
-    [o.customer?.first_name, o.customer?.last_name].filter(Boolean).join(" ") || o.shipping_address?.name || null;
+    [o.customer?.first_name, o.customer?.last_name].filter(Boolean).join(" ") || o.shipping_address?.name || o.billing_address?.name || null;
+  const email = o.customer?.email ?? o.email ?? o.contact_email ?? null;
 
   const contact = phone
     ? await db.contact.upsert({
@@ -154,6 +168,13 @@ export async function upsertOrder(store: ShopifyStore, o: ShopifyOrderPayload) {
     isCOD,
     fulfillment: o.fulfillment_status ?? "UNFULFILLED",
     financial: o.financial_status ?? "pending",
+    // Shown as Shopify shows them (read-only): when it was placed, who it is for, tags, where the parcel is.
+    ...(o.created_at ? { orderedAt: new Date(o.created_at) } : {}),
+    customerName: name ?? "",
+    customerEmail: email ?? "",
+    customerPhone: phone ?? "",
+    tags: o.tags ?? "",
+    deliveryStatus: deliveryStatusOf(o),
   };
 
   const order = existing

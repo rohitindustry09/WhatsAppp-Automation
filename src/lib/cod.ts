@@ -15,16 +15,20 @@ export async function applyCodDecision(orderId: string, action: CodAction, via: 
   const codStatus = action === "CONFIRM" ? "CONFIRMED" : "CANCELLED";
   await db.order.update({ where: { id: orderId }, data: { codStatus } });
 
-  try {
-    await tagOrder(
-      order.storeId,
-      order.shopifyId,
-      action === "CONFIRM" ? "cod-confirmed" : "cod-cancelled",
-      `COD ${codStatus.toLowerCase()} by ${via} via WhatsApp`,
-    );
-    if (action === "CANCEL") await cancelShopifyOrder(order.storeId, order.shopifyId);
-  } catch (err) {
-    console.error(`[cod] Shopify write-back failed for ${order.orderNumber}:`, err);
+  // This app only READS the store by default. Writing the COD decision back to Shopify (a tag, and cancelling the
+  // order) happens only when the owner switches it on with SHOPIFY_WRITEBACK=true.
+  if (process.env.SHOPIFY_WRITEBACK === "true") {
+    try {
+      await tagOrder(
+        order.storeId,
+        order.shopifyId,
+        action === "CONFIRM" ? "cod-confirmed" : "cod-cancelled",
+        `COD ${codStatus.toLowerCase()} by ${via} via WhatsApp`,
+      );
+      if (action === "CANCEL") await cancelShopifyOrder(order.storeId, order.shopifyId);
+    } catch (err) {
+      console.error(`[cod] Shopify write-back failed for ${order.orderNumber}:`, err);
+    }
   }
 
   if (via === "agent" && order.contact) {

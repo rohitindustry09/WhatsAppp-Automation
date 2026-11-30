@@ -75,6 +75,11 @@ export async function POST(request: Request) {
       campaignId: campaign.id,
       sendAfter: new Date(at),
     });
+    if (!message) {
+      // Not on the test list: skipped, not sent.
+      await db.campaignRecipient.create({ data: { campaignId: campaign.id, contactId: contact.id, status: "SKIPPED" } });
+      continue;
+    }
     await db.campaignRecipient.create({
       data: { campaignId: campaign.id, contactId: contact.id, messageId: message.id },
     });

@@ -102,6 +102,69 @@ const DESCRIPTION: Record<string, string> = {
   STOPPED: "The worker is offline.",
 };
 
+/** Who the bot and the automatic messages talk to: everyone, or only a list of numbers (for testing with the team). */
+function ScopeCard() {
+  const scope = useApi<{ mode: "all" | "listed"; numbers: string[] }>("/api/automation-scope");
+  const [mode, setMode] = useState<"all" | "listed" | null>(null);
+  const [text, setText] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const shownMode = mode ?? scope.data?.mode ?? "all";
+  const shownText = text ?? (scope.data?.numbers ?? []).map((n) => `+${n}`).join("\n");
+
+  async function save() {
+    const numbers = shownText.split(/[\n,;]+/).map((n) => n.trim()).filter(Boolean);
+    const res = await sendJson("/api/automation-scope", "PUT", { mode: shownMode, numbers });
+    if (!res.ok) {
+      setNote(String(res.data.error ?? "Could not save."));
+      return;
+    }
+    const rejected = (res.data.rejected as string[] | undefined) ?? [];
+    setNote(rejected.length ? `Saved. Not phone numbers, so left out: ${rejected.join(", ")}` : "Saved.");
+    setMode(null);
+    setText(null);
+    scope.reload();
+  }
+
+  return (
+    <section className="card card-pad space-y-4" aria-labelledby="scope-h" data-reveal>
+      <div>
+        <h2 id="scope-h" className="text-lg font-semibold">
+          Who the bot talks to
+        </h2>
+        <p className="mt-1 text-sm text-sub">
+          Choose all numbers, or only the numbers you list (for example your team while you test). Only those numbers get bot answers, order messages, reminders and campaigns. Messages from everyone else still arrive in Chats for a person to answer, and anything you type in the dashboard is never limited.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-4 text-sm">
+        <label className="flex items-center gap-2">
+          <input type="radio" name="scope-mode" checked={shownMode === "all"} onChange={() => setMode("all")} />
+          All numbers
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="radio" name="scope-mode" checked={shownMode === "listed"} onChange={() => setMode("listed")} />
+          Only these numbers
+        </label>
+      </div>
+      {shownMode === "listed" && (
+        <textarea
+          className="input min-h-28 font-mono text-[13px]"
+          placeholder={"One number per line, with country code\n+91 98765 43210"}
+          value={shownText}
+          onChange={(e) => setText(e.target.value)}
+          aria-label="Numbers the bot may talk to"
+        />
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <button className="btn btn-primary" onClick={save}>
+          Save
+        </button>
+        {scope.data?.mode === "listed" && <span className="tag" data-tone="warn">Testing: {scope.data.numbers.length} number{scope.data.numbers.length === 1 ? "" : "s"} only</span>}
+        {note && <span className="text-sm" role="status">{note}</span>}
+      </div>
+    </section>
+  );
+}
+
 export default function ConnectPage() {
   const wa = useApi<WaStatus>("/api/whatsapp", 2500);
   const shop = useApi<ShopifyInfo>("/api/shopify", 2000);
@@ -225,6 +288,8 @@ export default function ConnectPage() {
             </p>
           </div>
         </section>
+
+        <ScopeCard />
 
         <section className="card card-pad space-y-5" aria-labelledby="shop-h" data-reveal style={{ "--i": 1 } as React.CSSProperties}>
           <div className="flex flex-wrap items-start justify-between gap-4">

@@ -168,9 +168,17 @@ model Order {
   financial   String   @default("PENDING")
   trackingUrl String?
   trackingNo  String?
+  // As Shopify shows the order (all read-only): when it was placed, who it is for, tags and where the parcel is.
+  orderedAt     DateTime?
+  customerName  String   @default("")
+  customerEmail String   @default("")
+  customerPhone String   @default("") // digits with country code
+  tags          String   @default("")
+  deliveryStatus String  @default("") // in_transit | delivered | out_for_delivery | ... as Shopify reports it
   createdAt   DateTime @default(now())
 
   @@unique([storeId, shopifyId])
+  @@index([orderedAt])
   @@index([contactId])
 }
 
