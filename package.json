@@ -4,9 +4,9 @@
   "private": true,
   "scripts": {
     "dev": "concurrently -n web,wa -c blue,green --restart-tries 5 --restart-after 3000 \"next dev\" \"tsx worker/index.mts\"",
-    "prod": "concurrently -n web,wa -c blue,green --restart-tries 5 --restart-after 3000 \"next start\" \"tsx worker/index.mts\"",
+    "prod": "prisma db push --skip-generate && concurrently -n web,wa -c blue,green --restart-tries 5 --restart-after 3000 \"next start\" \"tsx worker/index.mts\"",
     "build": "next build",
-    "start": "next start",
+    "start": "prisma db push --skip-generate && next start",
     "lint": "eslint",
     "worker": "tsx worker/index.mts",
     "setup": "node scripts/init-env.mjs && prisma db push",
