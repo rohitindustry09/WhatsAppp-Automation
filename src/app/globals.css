@@ -1,26 +1,705 @@
 @import "tailwindcss";
 
+/*
+ * Design language: WhatsApp Web. Flat white panels on a soft grey field, WhatsApp green for actions and
+ * "connected / delivered / good", chat bubbles on the familiar doodle-free wallpaper, blue ticks for "read".
+ * The old lavender/lime/brass token names are kept (other pages use them) but now point at the WhatsApp palette.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #f0f2f5;
+  --bg-deep: #e9edef;
+  --glass: #ffffff;
+  --solid: #ffffff;
+  --ink: #111b21;
+  --ink-2: #3b4a54;
+  --sub: #667781;
+  --line: #e9edef;
+  --line-strong: #d1d7db;
+  --lav: #00a884; /* focus rings and accents */
+  --lav-soft: #f0f2f5; /* hover and selected rows */
+  --lime: #d9fdd3;
+  --lime-soft: #e7fce3;
+  --lime-deep: #008069;
+  --wa: #00a884;
+  --wa-ink: #008069; /* green used as text: readable on white and on the soft green */
+  --wa-soft: #d9fdd3;
+  --btn-bg: #008069;
+  --btn-bg-hover: #006d59;
+  --btn-ink: #ffffff;
+  --danger: #ea0038;
+  --danger-soft: #fde8ec;
+  --amber-soft: #fff4d1;
+  --amber-deep: #8a6210;
+  --brass: #c79a3b;
+  --shadow: 0 1px 2px rgba(11, 20, 26, 0.1);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Chat */
+  --wa-wall: #efeae2;
+  --wa-in: #ffffff;
+  --wa-out: #d9fdd3;
+  --wa-text: #111b21;
+  --wa-bar: #f0f2f5; /* chat header and composer */
+  --wa-dark: #008069;
+  --wa-tick: #53bdeb; /* "read" */
+  --wa-link: #027eb5;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #0b141a;
+  --bg-deep: #111b21;
+  --glass: #111b21;
+  --solid: #202c33;
+  --ink: #e9edef;
+  --ink-2: #d1d7db;
+  --sub: #8696a0;
+  --line: #222d34;
+  --line-strong: #2a3942;
+  --lav: #00a884;
+  --lav-soft: #2a3942;
+  --lime: #005c4b;
+  --lime-soft: #103529;
+  --lime-deep: #25d366;
+  --wa: #00a884;
+  --wa-ink: #25d366;
+  --wa-soft: #103529;
+  --btn-bg: #00a884;
+  --btn-bg-hover: #06cf9c;
+  --btn-ink: #0b141a;
+  --danger: #f15c6d;
+  --danger-soft: #3a1c22;
+  --amber-soft: #3a2d14;
+  --amber-deep: #e8b955;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --wa-wall: #0b141a;
+  --wa-in: #202c33;
+  --wa-out: #005c4b;
+  --wa-text: #e9edef;
+  --wa-bar: #202c33;
+  --wa-dark: #202c33;
+  --wa-link: #53bdeb;
+  color-scheme: dark;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-ink: var(--ink);
+  --color-sub: var(--sub);
+  --color-line: var(--line);
+  --color-wa: var(--wa);
+  --color-danger: var(--danger);
+  --font-sans: "Segoe UI", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-size: 0.9375rem;
+}
+
+@layer components {
+  /* ---------- page header ("slate") ---------- */
+  .slate {
+    margin-bottom: 1.75rem;
+  }
+  .slate-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .eyebrow {
+    @apply mb-2 flex items-center gap-2 text-xs font-medium text-sub;
+  }
+  .page-title {
+    @apply text-[clamp(1.85rem,3vw,2.5rem)] font-semibold leading-[1.08] tracking-tight;
+  }
+  .lede {
+    @apply mt-2.5 max-w-[56ch] text-[0.9375rem] leading-relaxed text-sub;
+  }
+  .dot {
+    @apply inline-block h-2 w-2 rounded-full bg-[var(--line-strong)];
+  }
+  .dot[data-on] {
+    background: var(--wa);
+    animation: pulse 2s ease-out infinite;
+  }
+
+  /* ---------- glass cards and list rows ---------- */
+  .card {
+    @apply rounded-xl border border-[var(--line)] bg-[var(--glass)];
+    box-shadow: var(--shadow);
+  }
+  .card-pad {
+    @apply p-6;
+  }
+  .rows {
+    @apply m-0 list-none p-0;
+  }
+  .rows > li + li {
+    border-top: 1px solid var(--line);
+  }
+  .row {
+    @apply grid items-center gap-x-5 gap-y-3 px-6 py-4 transition-colors duration-200;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .row:hover {
+    background: var(--lav-soft);
+  }
+  /* Phones: the row's details and its actions stack instead of fighting for one line. */
+  @media (max-width: 720px) {
+    .row {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 1rem 1.125rem;
+    }
+    .row > :last-child {
+      justify-content: flex-start;
+    }
+  }
+  .row-name {
+    @apply text-[0.9375rem] font-semibold;
+  }
+  .row-meta {
+    @apply mt-0.5 text-[0.8125rem] text-sub;
+  }
+  .thead {
+    @apply border-b border-[var(--line)] text-xs font-medium text-sub;
+  }
+
+  /* ---------- buttons: black pills, frosted secondaries ---------- */
+  .btn {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lav)] disabled:cursor-not-allowed disabled:opacity-45;
+    border: 1px solid var(--line-strong);
+    background: var(--solid);
+    color: var(--ink);
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--lav-soft);
+  }
+  .btn:active:not(:disabled) {
+    transform: translateY(0) scale(0.97);
+    transition-duration: 80ms;
+  }
+  .btn-primary,
+  .btn-brass {
+    border-color: transparent;
+    background: var(--btn-bg);
+    color: var(--btn-ink);
+  }
+  .btn-primary:hover:not(:disabled),
+  .btn-brass:hover:not(:disabled) {
+    background: var(--btn-bg-hover);
+  }
+  .btn-danger {
+    border-color: transparent;
+    background: var(--danger);
+    color: #fff;
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: var(--danger);
+    filter: brightness(1.08);
+  }
+  .btn-quiet:hover:not(:disabled) {
+    background: var(--lav-soft);
+  }
+  .btn-quiet {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  /* ---------- on/off switch: fixed geometry, so the knob always sits inside the track ---------- */
+  .switch {
+    position: relative;
+    flex: none;
+    width: 48px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: var(--line-strong);
+    cursor: pointer;
+    transition: background-color 240ms ease;
+  }
+  .switch[aria-checked="true"] {
+    background: var(--wa);
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
+    transition: transform 280ms var(--ease), width 160ms ease;
+  }
+  .switch[aria-checked="true"]::after {
+    transform: translateX(20px);
+  }
+  /* The knob stretches slightly while pressed, like a native switch. */
+  .switch:active::after {
+    width: 25px;
+  }
+  .switch[aria-checked="true"]:active::after {
+    transform: translateX(15px);
+  }
+  .switch:focus-visible {
+    outline: 2px solid var(--lav);
+    outline-offset: 3px;
+  }
+
+  /* ---------- inputs ---------- */
+  .input {
+    @apply w-full rounded-lg px-3.5 py-2.5 text-sm placeholder:text-sub focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--lav)];
+    border: 1px solid var(--line-strong);
+    background: var(--solid);
+    color: var(--ink);
+  }
+
+  /* ---------- tags: small mono status chips ---------- */
+  .tag {
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 font-mono text-[11px] uppercase tracking-[0.08em];
+    border: 1px solid var(--line-strong);
+    background: var(--bg-deep);
+    color: var(--sub);
+  }
+  .tag::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    border: 1.5px solid currentColor;
+    box-sizing: border-box;
+  }
+  .tag[data-tone="live"],
+  .tag[data-tone="good"] {
+    border-color: var(--wa);
+    background: var(--wa-soft);
+    color: var(--wa-ink);
+  }
+  .tag[data-tone="live"]::before,
+  .tag[data-tone="good"]::before {
+    background: currentColor;
+  }
+  .tag[data-tone="warn"] {
+    border-color: var(--brass);
+    background: var(--amber-soft);
+    color: var(--amber-deep);
+  }
+  .tag[data-tone="bad"] {
+    border-color: var(--danger);
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+  .tag[data-tone="info"] {
+    border-color: var(--lav);
+    background: var(--lav-soft);
+    color: var(--ink-2);
+  }
+
+  /* ---------- tabs: one pill glides under the chosen tab ---------- */
+  .tabs {
+    @apply relative inline-flex gap-1 rounded-full p-1;
+    border: 1px solid var(--line);
+    background: var(--bg-deep);
+  }
+  .tabs::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: 0;
+    width: var(--pill-w, 0);
+    transform: translateX(var(--pill-x, 0));
+    border-radius: 999px;
+    background: var(--wa-soft);
+    opacity: 0;
+  }
+  /* The pill only glides after its first placement, so it never flies in from the corner on load. */
+  .tabs[data-ready]::before {
+    opacity: 1;
+    transition: transform 320ms var(--ease), width 320ms var(--ease);
+  }
+  .tab {
+    @apply relative z-[1] cursor-pointer rounded-full border-0 bg-transparent px-4 py-1.5 text-sm font-semibold text-sub transition-colors;
+  }
+  .tab[aria-selected="true"] {
+    color: var(--wa-ink);
+  }
+
+  /* ---------- empty state + glyph tile ---------- */
+  .glyph {
+    @apply inline-grid h-11 w-11 place-items-center rounded-full;
+    background: var(--wa-soft);
+    color: var(--wa-ink);
+  }
+  .glyph[data-tone="lime"] {
+    background: var(--lime-soft);
+    color: var(--lime-deep);
+  }
+  .glyph[data-tone="wa"] {
+    background: var(--wa-soft);
+    color: var(--wa-ink);
+  }
+  .glyph[data-tone="ink"] {
+    background: var(--ink);
+    color: var(--bg);
+  }
+  .empty {
+    @apply flex flex-col items-center gap-3 px-6 py-14 text-center;
+  }
+  .empty-title {
+    @apply text-lg font-semibold;
+  }
+  .empty-text {
+    @apply max-w-[44ch] text-sm leading-relaxed text-sub;
+  }
+
+  /* ---------- Test chat: a phone-sized, WhatsApp-like chat ---------- */
+  .wa-phone {
+    @apply flex w-full max-w-[26rem] flex-col overflow-hidden;
+    height: min(42rem, calc(100dvh - 14rem));
+    min-height: 28rem;
+    border-radius: 2rem;
+    border: 6px solid var(--ink);
+    background: var(--wa-wall);
+    box-shadow: var(--shadow);
+  }
+  .wa-bar {
+    @apply flex items-center gap-3 px-4 py-3 text-white;
+    background: var(--wa-dark);
+  }
+  .wa-wall {
+    @apply flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-3 py-4;
+    background-color: var(--wa-wall);
+    background-image: radial-gradient(color-mix(in srgb, var(--ink) 7%, transparent) 1px, transparent 1px);
+    background-size: 14px 14px;
+  }
+  .wa-msg {
+    @apply max-w-[84%] whitespace-pre-wrap break-words px-2.5 pb-1 pt-1.5 text-[0.875rem] leading-snug;
+    border-radius: 0.75rem;
+    color: var(--wa-text);
+    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.14);
+    animation: bubble 280ms var(--ease) both;
+  }
+  .wa-msg[data-from="bot"],
+  .wa-msg[data-from="in"] {
+    @apply self-start;
+    background: var(--wa-in);
+    border-top-left-radius: 0.2rem;
+  }
+  .wa-msg[data-from="me"],
+  .wa-msg[data-from="out"] {
+    @apply self-end;
+    background: var(--wa-out);
+    border-top-right-radius: 0.2rem;
+  }
+  .wa-time {
+    @apply mt-0.5 block text-right text-[0.6875rem];
+    opacity: 0.55;
+  }
+  .wa-compose {
+    @apply flex items-center gap-2 p-2;
+    background: var(--wa-bar);
+  }
+  .wa-dots {
+    @apply inline-flex items-center gap-1 self-start rounded-xl px-3 py-2.5;
+    background: var(--wa-in);
+    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.14);
+  }
+  .wa-dots span {
+    @apply h-1.5 w-1.5 rounded-full;
+    background: var(--wa-text);
+    opacity: 0.4;
+    animation: blink 1.2s infinite ease-in-out;
+  }
+  .wa-dots span:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .wa-dots span:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+
+  /* ---------- WhatsApp Web layout: chat list, header, composer ---------- */
+  .wa-listhead {
+    @apply flex items-center justify-between gap-2 px-4 pb-1 pt-4;
+  }
+  .wa-listtitle {
+    @apply text-[1.375rem] font-bold leading-none;
+  }
+  .wa-search {
+    @apply mx-3 mt-2 flex items-center gap-2 rounded-lg px-3 py-1.5 text-sub;
+    background: var(--wa-bar);
+  }
+  .wa-search input {
+    @apply min-w-0 flex-1 border-0 bg-transparent py-1 text-sm outline-none;
+    color: var(--ink);
+  }
+  .wa-search input::placeholder {
+    color: var(--sub);
+  }
+  .wa-search:focus-within {
+    outline: 2px solid var(--wa);
+    outline-offset: 0;
+  }
+  .wa-chips {
+    @apply flex flex-wrap gap-1.5 px-3 pb-2 pt-2.5;
+  }
+  .wa-chip {
+    @apply cursor-pointer rounded-full border-0 px-3 py-1 text-[0.8125rem] font-medium transition-colors;
+    background: var(--wa-bar);
+    color: var(--sub);
+  }
+  .wa-chip:hover {
+    background: var(--bg-deep);
+  }
+  .wa-chip[aria-pressed="true"] {
+    background: var(--wa-soft);
+    color: var(--wa-ink);
+  }
+  .wa-row {
+    @apply grid w-full cursor-pointer grid-cols-[3rem_minmax(0,1fr)] items-center gap-3 border-0 bg-transparent px-3 text-left transition-colors;
+    color: var(--ink);
+  }
+  .wa-row:hover {
+    background: color-mix(in srgb, var(--lav-soft) 55%, transparent);
+  }
+  .wa-row[data-active="true"] {
+    background: var(--lav-soft);
+  }
+  .wa-row-main {
+    @apply min-w-0 py-3;
+    border-bottom: 1px solid var(--line);
+  }
+  .wa-row-top {
+    @apply flex items-baseline justify-between gap-2;
+  }
+  .wa-row-name {
+    @apply truncate text-[1.0625rem] font-medium;
+  }
+  .wa-row-time {
+    @apply flex-none text-xs;
+    color: var(--sub);
+  }
+  .wa-row-time[data-unread="true"] {
+    color: var(--wa-ink);
+  }
+  .wa-row-bottom {
+    @apply mt-0.5 flex items-center justify-between gap-2;
+  }
+  .wa-row-preview {
+    @apply truncate text-sm;
+    color: var(--sub);
+  }
+  .wa-avatar {
+    @apply inline-grid flex-none select-none place-items-center rounded-full font-semibold text-white;
+    width: var(--s, 3rem);
+    height: var(--s, 3rem);
+    font-size: calc(var(--s, 3rem) * 0.36);
+  }
+  .wa-badge {
+    @apply inline-grid h-5 min-w-5 flex-none place-items-center rounded-full px-1.5 text-[0.6875rem] font-bold;
+    background: var(--btn-bg);
+    color: var(--btn-ink);
+  }
+  .wa-head {
+    @apply flex min-h-[3.5rem] items-center gap-3 px-4 py-2;
+    background: var(--wa-bar);
+    border-bottom: 1px solid var(--line);
+  }
+  .wa-wall[data-wide] {
+    padding-inline: clamp(0.75rem, 5vw, 4rem);
+  }
+  .wa-wall[data-wide] .wa-msg {
+    max-width: min(34rem, 82%);
+  }
+  .wa-daychip {
+    @apply my-1 self-center rounded-lg px-3 py-1 text-xs;
+    background: var(--wa-in);
+    color: var(--sub);
+    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.12);
+  }
+  .wa-meta {
+    @apply mt-0.5 flex items-center justify-end gap-1 text-[0.6875rem];
+    color: var(--wa-text);
+  }
+  .wa-meta > span:first-child {
+    opacity: 0.55;
+  }
+  .wa-ticks {
+    @apply inline-flex items-center;
+    color: var(--sub);
+  }
+  .wa-ticks[data-read="true"] {
+    color: var(--wa-tick);
+  }
+  .wa-ticks[data-failed="true"] {
+    color: var(--danger);
+  }
+  .wa-composer {
+    @apply flex items-center gap-2 px-4 py-2.5;
+    background: var(--wa-bar);
+  }
+  .wa-composer .input {
+    @apply rounded-lg py-2.5;
+  }
+  .wa-send {
+    @apply inline-grid h-10 w-10 flex-none cursor-pointer place-items-center rounded-full border-0 transition-colors disabled:cursor-not-allowed disabled:opacity-40;
+    background: var(--btn-bg);
+    color: var(--btn-ink);
+  }
+  .wa-send:hover:not(:disabled) {
+    background: var(--btn-bg-hover);
+  }
+  .wa-icon-btn {
+    @apply inline-grid h-9 w-9 flex-none cursor-pointer place-items-center rounded-full border-0 bg-transparent transition-colors;
+    color: var(--sub);
+  }
+  .wa-icon-btn:hover {
+    background: var(--bg-deep);
+  }
+  .wa-landing {
+    @apply m-auto flex max-w-sm flex-col items-center gap-3 px-6 text-center;
+  }
+  .wa-landing-mark {
+    @apply inline-grid h-20 w-20 place-items-center rounded-full;
+    background: var(--wa-soft);
+    color: var(--wa-ink);
+  }
+
+  /* ---------- skeleton shimmer + entrance ---------- */
+  .sk {
+    @apply block rounded-lg;
+    background: linear-gradient(90deg, var(--bg-deep) 25%, color-mix(in srgb, var(--solid) 70%, transparent) 50%, var(--bg-deep) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+  /* Entrance: tiles rise and fade in one after another (the stagger stops at the 6th so long lists don't crawl). */
+  [data-reveal] {
+    animation: reveal 460ms var(--ease) both;
+    animation-delay: calc(min(var(--i, 0), 5) * 55ms);
+  }
+
+  /* ---------- placeholders, dialogs, popovers ---------- */
+  .ph {
+    @apply grid h-full w-full place-items-center;
+    background: linear-gradient(135deg, var(--lav-soft), var(--lime-soft));
+    color: var(--sub);
+  }
+  .dialog-backdrop {
+    @apply fixed inset-0 z-50 grid place-items-center p-4;
+    background: rgba(10, 10, 16, 0.5);
+    backdrop-filter: blur(4px);
+    animation: fade 180ms ease both;
+  }
+  .dialog {
+    animation: pop 260ms var(--ease) both;
+    background: var(--solid) !important;
+  }
+  .pop {
+    animation: pop 200ms var(--ease) both;
+    transform-origin: bottom center;
+  }
+  .bubble {
+    animation: bubble 320ms var(--ease) both;
+  }
+}
+
+/* A scrollbar that matches the glass instead of the OS default. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+/* Theme switch: colours cross-fade for a moment instead of snapping. Added by ThemeToggle, removed after 350ms. */
+html.theme-fade *,
+html.theme-fade *::before,
+html.theme-fade *::after {
+  transition:
+    background-color 300ms ease,
+    color 300ms ease,
+    border-color 300ms ease,
+    box-shadow 300ms ease !important;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes blink {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 0.9;
+    transform: translateY(-2px);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.97);
+  }
+}
+@keyframes bubble {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.97);
+  }
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+}
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--wa) 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal],
+  .sk,
+  .dot[data-on],
+  .dialog,
+  .dialog-backdrop,
+  .pop,
+  .bubble,
+  .wa-msg,
+  .wa-dots span {
+    animation: none;
+  }
+  .tabs[data-ready]::before,
+  .switch,
+  .switch::after {
+    transition: none;
+  }
+  .btn,
+  .btn:hover:not(:disabled),
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
 }

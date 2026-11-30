@@ -1,26 +1,43 @@
 {
-  "name": "wa-commerce-hub",
+  "name": "whatsapp-automation",
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "concurrently -n web,wa -c blue,green --restart-tries 5 --restart-after 3000 \"next dev\" \"tsx worker/index.mts\"",
+    "prod": "concurrently -n web,wa -c blue,green --restart-tries 5 --restart-after 3000 \"next start\" \"tsx worker/index.mts\"",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "worker": "tsx worker/index.mts",
+    "setup": "node scripts/init-env.mjs && prisma db push",
+    "dev:web": "next dev",
+    "ai:download": "node scripts/download-ai-model.mjs"
   },
   "dependencies": {
-    "next": "16.4.3",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.0",
+    "@prisma/client": "^6.19.3",
+    "@whiskeysockets/baileys": "^7.0.0-rc14",
+    "dotenv": "^18.0.9",
+    "next": "16.4.6",
+    "node-llama-cpp": "^3.22.2",
+    "pino": "^10.4.0",
+    "prisma": "^6.19.3",
+    "qrcode": "^1.5.4",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
     "@types/node": "^20",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "concurrently": "^10.0.6",
     "eslint": "^9",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
+    "tsx": "^4.23.15",
     "typescript": "^5"
   }
 }

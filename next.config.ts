@@ -1,9 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Live admin dashboard: every request reads fresh DB state, so no component caching.
   turbopack: {
     rules: {
       "*.css": {

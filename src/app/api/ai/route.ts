@@ -1,0 +1,34 @@
+import { existsSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+import { NextResponse } from "next/server";
+import { getAssistantError } from "@/lib/assistant-status";
+import { getFreshAfterMinutes, refreshAllChats, setFreshAfterMinutes } from "@/lib/session";
+
+export const dynamic = "force-dynamic";
+
+/** Tells the dashboard whether the local AI model file is downloaded, and the last problem it had (if any). */
+export async function GET() {
+  const dir = path.join(process.cwd(), "worker", "models");
+  const files = existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith(".gguf")) : [];
+  const file = files.sort((a, b) => statSync(path.join(dir, b)).size - statSync(path.join(dir, a)).size)[0];
+  return NextResponse.json({
+    modelFound: Boolean(file),
+    file: file ?? null,
+    sizeMB: file ? Math.round(statSync(path.join(dir, file)).size / 1e6) : null,
+    lastError: await getAssistantError(),
+    freshAfterMinutes: await getFreshAfterMinutes(),
+  });
+}
+
+/** The "refresh all chats now" button: every chat starts fresh from now. */
+export async function POST() {
+  return NextResponse.json({ droppedCheckouts: await refreshAllChats() });
+}
+
+/** Sets how long a chat can be quiet before the next message starts it fresh (0 = never). */
+export async function PUT(request: Request) {
+  const body = (await request.json().catch(() => ({}))) as { freshAfterMinutes?: unknown };
+  const minutes = Number(body.freshAfterMinutes);
+  if (!Number.isFinite(minutes) || minutes < 0) return NextResponse.json({ error: "Enter a number of minutes (0 turns it off)" }, { status: 400 });
+  return NextResponse.json({ freshAfterMinutes: await setFreshAfterMinutes(minutes) });
+}

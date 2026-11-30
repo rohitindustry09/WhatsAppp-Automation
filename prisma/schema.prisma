@@ -28,6 +28,8 @@ model WhatsAppAccount {
   // WAITING_QR | CONNECTED | RECONNECTING | LOGGED_OUT | STOPPED
   status      String   @default("STOPPED")
   qr          String?
+  command     String?  // dashboard -> worker: CONNECT | CANCEL | LOGOUT
+  heartbeatAt DateTime? // worker liveness, refreshed every few seconds
   phone       String?
   displayName String?
   updatedAt   DateTime @updatedAt
@@ -66,6 +68,7 @@ model Contact {
   conversations Conversation[]
   orders      Order[]
   recipients  CampaignRecipient[]
+  stockWatches StockWatch[]
 
   @@unique([workspaceId, phone])
 }
@@ -99,12 +102,14 @@ model Message {
   // QUEUED | SENT | DELIVERED | READ | FAILED (OUT only)
   status         String   @default("QUEUED")
   source         String   @default("agent") // agent|bot|automation|campaign|customer
+  campaignId     String?
   error          String?
   sendAfter      DateTime @default(now()) // outbox scheduling / throttling
   createdAt      DateTime @default(now())
 
   @@index([conversationId, createdAt])
   @@index([status, sendAfter])
+  @@index([campaignId])
 }
 
 model Product {
@@ -117,6 +122,28 @@ model Product {
   price     String
   imageUrl  String?
   inStock   Boolean  @default(true)
+  // What customers ask about: kept locally so the assistant can answer details and collection questions instantly
+  productType String @default("")
+  vendor      String @default("")
+  tags        String @default("")
+  description String @default("")
+  // "Material: Brass" lines: the product page details (dimensions and other metafields)
+  specs       String @default("")
+  // JSON: [{"id":"123","title":"Gold","price":"1839.00","inStock":true}], for checkout links
+  variants    String @default("[]")
+  // "|Diwali|Idols|": the titles of the collections the product is in, with a bar on both sides of each
+  collections String @default("")
+  updatedAt DateTime @updatedAt
+
+  @@unique([storeId, shopifyId])
+}
+
+model Collection {
+  id        String   @id @default(cuid())
+  storeId   String
+  shopifyId String
+  title     String
+  handle    String
   updatedAt DateTime @updatedAt
 
   @@unique([storeId, shopifyId])
@@ -208,4 +235,91 @@ model WebhookEvent {
   id        String   @id // X-Shopify-Webhook-Id
   topic     String
   createdAt DateTime @default(now())
+}
+
+// Small app settings. Secrets (like the Claude API key) are stored encrypted, see src/lib/crypto.ts.
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+// One row per customer message the AI assistant dealt with. Feeds the Learning page (what went unanswered, what confused people).
+model AssistantTurn {
+  id             String   @id @default(cuid())
+  conversationId String
+  message        String
+  // reply | handoff | unsure | menu (the assistant could not run) | safe (sent to a person by a safety rule)
+  outcome        String
+  reply          String?
+  // 1 = the customer was happy (thanks), -1 = confused (asked again or asked for a person), 0 = unknown
+  rating         Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([conversationId, createdAt])
+}
+
+// An answer the team wrote or approved. Only APPROVED rows are ever given to the assistant: it never learns from
+// unchecked chats, so a wrong or private reply cannot become "knowledge".
+model LearnedAnswer {
+  id        String   @id @default(cuid())
+  question  String
+  answer    String
+  // APPROVED | REJECTED (a dismissed suggestion; kept so it is not suggested again)
+  status    String   @default("APPROVED")
+  // TEAM_REPLY (from what your team answered) | WRITTEN (typed on the Learning page) | CORRECTION (fix for a bad bot reply)
+  source    String   @default("WRITTEN")
+  turnId    String?  @unique
+  uses      Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+}
+
+// A customer on their way to a checkout link: which product, how many, and the delivery details typed so far.
+// Personal details are wiped as soon as the link is sent, and a draft is ignored after a few hours.
+model CheckoutDraft {
+  id             String   @id @default(cuid())
+  conversationId String   @unique
+  productId      String?
+  variantId      String?
+  // NONE (just discussed a product) | OFFERED | ASK_VARIANT | ASK_QTY | ASK_DETAILS | CONFIRM
+  step           String   @default("NONE")
+  quantity       Int      @default(1)
+  // More than one product in the same checkout: the items already set up ([{"productId","variantId","quantity"}]) and the products still to set up (["id", ...])
+  done           String   @default("[]")
+  queue          String   @default("[]")
+  name           String   @default("")
+  email          String   @default("")
+  // A number the customer gave; otherwise their WhatsApp number is used
+  phone          String   @default("")
+  address        String   @default("")
+  address2       String   @default("")
+  city           String   @default("")
+  state          String   @default("")
+  pincode        String   @default("")
+  updatedAt      DateTime @updatedAt
+}
+
+// "Tell me when it is back": one row per customer and product; notifiedAt is set once the message has been queued.
+model StockWatch {
+  id         String   @id @default(cuid())
+  contactId  String
+  contact    Contact  @relation(fields: [contactId], references: [id])
+  productId  String
+  createdAt  DateTime @default(now())
+  notifiedAt DateTime?
+
+  @@unique([contactId, productId])
+  @@index([productId, notifiedAt])
+}
+
+// One reminder per abandoned checkout (Shopify's checkout id), so nobody is reminded twice about the same cart.
+model AbandonedReminder {
+  id         String   @id @default(cuid())
+  checkoutId String   @unique
+  contactId  String
+  createdAt  DateTime @default(now())
 }

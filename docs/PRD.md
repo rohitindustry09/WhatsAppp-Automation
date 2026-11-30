@@ -1,4 +1,4 @@
-# PRD — WA Commerce Hub
+# PRD — Whatsapp-Automation
 **WhatsApp-first order management, COD verification & customer support for Shopify stores**
 
 Version 1.0 · 2026-10-31 · Owner: The Brass Town

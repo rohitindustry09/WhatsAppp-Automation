@@ -1,0 +1,672 @@
+/*
+ * App shell, WhatsApp Web style: a slim icon rail on the left (white, or WhatsApp dark in dark mode) and the
+ * page filling the rest edge to edge. The open page is marked in WhatsApp's soft green.
+ */
+.shell {
+  --shell-bg: #ffffff;
+  --shell-text: #3b4a54;
+  --shell-strong: #111b21;
+  --shell-text-dim: #667781;
+  --shell-hover: rgba(11, 20, 26, 0.06);
+  --shell-hover-strong: rgba(11, 20, 26, 0.1);
+  --shell-active: #d9fdd3;
+  --shell-active-text: #008069;
+  --shell-line: #e9edef;
+  --shell-sidebar-width: 15.5rem;
+
+  position: fixed;
+  inset: 0;
+  display: flex;
+  background: var(--shell-bg);
+  color: var(--shell-text);
+}
+
+:root[data-theme="dark"] .shell {
+  --shell-bg: #111b21;
+  --shell-text: #aebac1;
+  --shell-strong: #e9edef;
+  --shell-text-dim: #8696a0;
+  --shell-hover: rgba(255, 255, 255, 0.06);
+  --shell-hover-strong: rgba(255, 255, 255, 0.1);
+  --shell-active: #103529;
+  --shell-active-text: #25d366;
+  --shell-line: #222d34;
+}
+
+/* ---------- sidebar ---------- */
+.shell-sidebar {
+  flex: none;
+  width: var(--shell-sidebar-width);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 0.5rem 0.5rem;
+  overflow: hidden;
+  border-right: 1px solid var(--shell-line);
+}
+
+.shell-top {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-top: 0.125rem;
+}
+.shell-top .shell-search {
+  flex: 1;
+  min-width: 0;
+}
+.shell-collapse {
+  flex: none;
+}
+
+.shell-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  height: 2.125rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--shell-line);
+  border-radius: 0.625rem;
+  background: var(--shell-hover);
+  color: var(--shell-text-dim);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  text-align: left;
+  transition: background 120ms ease;
+}
+.shell-search:hover {
+  background: var(--shell-hover-strong);
+}
+.shell-search-label {
+  flex: 1;
+  white-space: nowrap;
+}
+.shell-kbd {
+  font: inherit;
+  font-size: 0.6875rem;
+  color: var(--shell-text-dim);
+}
+
+.shell-nav {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-top: 0.25rem;
+  scrollbar-width: none;
+}
+.shell-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.shell-section + .shell-section {
+  margin-top: 0.75rem;
+}
+.shell-section-title {
+  max-height: 2rem;
+  padding: 0.5rem 0.625rem 0.25rem;
+  color: var(--shell-text-dim);
+  font-size: 0.75rem;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.shell-list,
+.shell-sublist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shell-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.shell-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 2rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--shell-text);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 550;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 120ms ease, transform 150ms var(--ease);
+}
+.shell-item:hover {
+  background: var(--shell-hover);
+}
+.shell-item[data-active="true"] {
+  background: var(--shell-active);
+  color: var(--shell-active-text);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shell-item:hover {
+    transform: translate3d(2px, 0, 0);
+  }
+}
+
+/* The green marker beside the open page; it slides between items. */
+.shell-pill {
+  position: absolute;
+  left: 0; /* inside the nav: its scroll area would clip anything further left */
+  top: 0;
+  width: 3px;
+  height: 1rem;
+  border-radius: 0 3px 3px 0;
+  background: var(--wa);
+  opacity: var(--pill-o, 0);
+  transform: translateY(var(--pill-y, 0));
+  pointer-events: none;
+}
+/* Only glides once it has been placed, so it never slides in from the top on page load. */
+.shell-nav[data-ready] .shell-pill {
+  transition: transform 320ms var(--ease), opacity 160ms ease;
+}
+
+.shell-item:focus-visible,
+.shell-subitem:focus-visible,
+.shell-chevron:focus-visible,
+.shell-icon-button:focus-visible,
+.shell-search:focus-visible,
+.shell-store:focus-visible,
+.shell-menu-item:focus-visible {
+  outline: 2px solid var(--wa);
+  outline-offset: -2px;
+}
+
+/* Unread chats on the Chats item: beside the label when the rail is open, on the icon's corner when it is not. */
+.shell-badge {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  min-width: 1.125rem;
+  height: 1.125rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--btn-bg);
+  color: var(--btn-ink);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.shell-item-icon {
+  display: inline-flex;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+}
+.shell-item-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The expand arrow sits inside the right end of the row so it never narrows the item's highlight. */
+.shell-chevron {
+  position: absolute;
+  right: 0.25rem;
+  display: inline-flex;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0.125rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--shell-text-dim);
+  cursor: pointer;
+}
+.shell-chevron-icon {
+  display: inline-flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  transition: transform 300ms var(--ease);
+}
+.shell-chevron-icon[data-open="true"] {
+  transform: rotate(90deg);
+}
+.shell-chevron:hover {
+  background: var(--shell-hover);
+  color: var(--shell-strong);
+}
+
+/* A group opens by growing its height (0fr -> 1fr) while its items fade in. */
+.shell-sub-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 340ms var(--ease);
+}
+.shell-sub-wrap[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+.shell-sub-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+.shell-sublist {
+  margin: 0.125rem 0 0.375rem 1.25rem;
+  padding-left: 0.5rem;
+  border-left: 1px solid var(--shell-line);
+  opacity: 0;
+  transform: translate3d(0, -6px, 0);
+  transition: opacity 240ms ease, transform 340ms var(--ease);
+}
+.shell-sub-wrap[data-open="true"] .shell-sublist {
+  opacity: 1;
+  transform: none;
+}
+.shell-subitem {
+  display: block;
+  padding: 0.3125rem 0.5rem;
+  border-radius: 0.5rem;
+  color: var(--shell-text-dim);
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+.shell-subitem:hover {
+  background: var(--shell-hover);
+  color: var(--shell-strong);
+}
+.shell-subitem[data-active="true"] {
+  background: var(--shell-active);
+  color: var(--shell-active-text);
+  font-weight: 550;
+}
+
+/* ---------- bottom: theme + account ---------- */
+.shell-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--shell-line);
+}
+.shell-account {
+  position: relative;
+}
+.shell-store {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  padding: 0.375rem 0.5rem;
+  border: 0;
+  border-radius: 0.625rem;
+  background: transparent;
+  color: var(--shell-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.shell-store:hover {
+  background: var(--shell-hover);
+}
+.shell-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--btn-bg);
+  color: var(--btn-ink);
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+.shell-store-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+.shell-store-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--shell-strong);
+}
+.shell-store-domain {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.6875rem;
+  color: var(--shell-text-dim);
+}
+.shell-status-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #c79a3b;
+}
+.shell-status-dot[data-on="true"] {
+  background: var(--wa);
+}
+.shell-store-more {
+  display: inline-flex;
+  flex: none;
+  color: var(--shell-text-dim);
+}
+.shell-menu {
+  position: absolute;
+  bottom: calc(100% + 0.375rem);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  padding: 0.25rem;
+  background: var(--solid);
+  border-color: var(--shell-line);
+}
+.shell-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  padding: 0.5rem 0.625rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--shell-text);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.shell-menu-item:hover {
+  background: var(--shell-hover);
+}
+
+/* ---------- content panel ---------- */
+.shell-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.shell-panel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--bg);
+  color: var(--ink);
+}
+.shell-content {
+  min-height: 100%;
+  padding: 1.75rem clamp(1rem, 2.6vw, 2.75rem) 4rem;
+  /* A quick fade only: the tiles inside do the moving (data-reveal), so the two never stack into a slow double fade. */
+  animation: shell-in 180ms ease-out both;
+}
+@keyframes shell-in {
+  from {
+    opacity: 0;
+  }
+}
+/* Full-bleed pages (the inbox) cancel the panel padding and fill the panel. */
+.shell-bleed {
+  margin: -1.75rem calc(-1 * clamp(1rem, 2.6vw, 2.75rem)) -4rem;
+  height: 100dvh;
+}
+
+/* ---------- command palette ---------- */
+.palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: start center;
+  padding-top: 14vh;
+  background: rgba(11, 20, 26, 0.55);
+  animation: fade 160ms ease both;
+}
+.palette {
+  width: min(32rem, calc(100vw - 2rem));
+  padding: 0.75rem;
+  background: var(--solid);
+  animation: pop 240ms var(--ease) both;
+}
+.palette-results {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  max-height: 22rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+.palette-result {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.palette-result[data-active="true"] {
+  background: var(--wa-soft);
+  color: var(--wa-ink);
+}
+.palette-label {
+  font-weight: 600;
+}
+.palette-group,
+.palette-empty {
+  color: var(--sub);
+  font-size: 0.8125rem;
+}
+.palette-empty {
+  padding: 0.75rem;
+}
+
+/* ---------- phone: the sidebar becomes a drawer ---------- */
+.shell-mobilebar,
+.shell-backdrop {
+  display: none;
+}
+.shell-hamburger,
+.shell-hamburger::before,
+.shell-hamburger::after {
+  display: block;
+  width: 1.125rem;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  content: "";
+}
+.shell-hamburger {
+  position: relative;
+}
+.shell-hamburger::before {
+  position: absolute;
+  top: -5px;
+}
+.shell-hamburger::after {
+  position: absolute;
+  top: 5px;
+}
+.shell-icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--shell-text);
+  cursor: pointer;
+}
+.shell-icon-button:hover {
+  background: var(--shell-hover);
+}
+
+@media (max-width: 899px) {
+  .shell-collapse {
+    display: none;
+  }
+  .shell-sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 40;
+    background: var(--shell-bg);
+    width: min(17rem, 86vw);
+    transform: translateX(-100%);
+  }
+  /* Closed, the drawer is also taken out of the tab order (visibility flips after it has slid away). */
+  .shell-sidebar {
+    visibility: hidden;
+    transition: transform 280ms var(--ease), box-shadow 280ms ease, visibility 0s linear 280ms;
+  }
+  .shell-sidebar[data-open="true"] {
+    visibility: visible;
+    transform: translateX(0);
+    box-shadow: 24px 0 48px -16px rgba(0, 0, 0, 0.5);
+    transition-delay: 0s;
+  }
+  .shell-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: block;
+    border: 0;
+    background: rgba(0, 0, 0, 0.55);
+    animation: fade 200ms ease both;
+  }
+  .shell-mobilebar {
+    display: flex;
+    align-items: center;
+    padding: 0.25rem 0.5rem;
+    height: 3rem;
+    background: var(--shell-bg);
+    border-bottom: 1px solid var(--shell-line);
+    color: var(--shell-text);
+  }
+  .shell-bleed {
+    height: calc(100dvh - 3rem);
+  }
+}
+
+/* ---------- collapsed: an icon-only rail (desktop; the phone drawer is always full width) ---------- */
+@media (min-width: 900px) {
+  .shell-sidebar {
+    transition: width 340ms var(--ease);
+  }
+  html[data-sidebar="collapsed"] .shell {
+    --shell-sidebar-width: 4.25rem;
+  }
+  /* Labels fade and slide shut while the sidebar narrows, instead of vanishing the instant it is clicked. */
+  .shell-item-label,
+  .shell-search-label,
+  .shell-kbd,
+  .shell-store-text,
+  .shell-store-more,
+  .shell-section-title,
+  .shell-chevron {
+    transition: opacity 160ms ease, max-width 340ms var(--ease), max-height 340ms var(--ease), padding 340ms var(--ease);
+  }
+  .shell-item-label,
+  .shell-search-label,
+  .shell-kbd,
+  .shell-store-text,
+  .shell-store-more {
+    max-width: 14rem;
+    min-width: 0;
+  }
+  html[data-sidebar="collapsed"] :is(.shell-item-label, .shell-search-label, .shell-kbd, .shell-store-text, .shell-store-more) {
+    max-width: 0;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  html[data-sidebar="collapsed"] .shell-badge {
+    right: calc(50% - 1.5rem);
+    top: 0.0625rem;
+    transform: none;
+  }
+  html[data-sidebar="collapsed"] .shell-section-title {
+    max-height: 0;
+    padding-block: 0;
+    opacity: 0;
+    overflow: hidden;
+  }
+  html[data-sidebar="collapsed"] .shell-chevron {
+    opacity: 0;
+    pointer-events: none;
+  }
+  html[data-sidebar="collapsed"] .shell-sub-wrap {
+    display: none;
+  }
+  html[data-sidebar="collapsed"] :is(.shell-item, .shell-search, .shell-store) {
+    gap: 0;
+  }
+  html[data-sidebar="collapsed"] .shell-top {
+    flex-direction: column;
+  }
+  html[data-sidebar="collapsed"] .shell-top .shell-search,
+  html[data-sidebar="collapsed"] .shell-item,
+  html[data-sidebar="collapsed"] .shell-store {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  html[data-sidebar="collapsed"] .shell-top .shell-search {
+    width: 2.125rem;
+    flex: none;
+  }
+  html[data-sidebar="collapsed"] .shell-section + .shell-section {
+    margin-top: 0.5rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--shell-line);
+  }
+  html[data-sidebar="collapsed"] .shell-store {
+    height: 2.5rem;
+  }
+  html[data-sidebar="collapsed"] .shell-menu {
+    left: 0;
+    right: auto;
+    width: 10rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell-sidebar,
+  .shell-sub-wrap,
+  .shell-sublist,
+  .shell-pill,
+  .shell-content {
+    transition-duration: 0.01ms;
+    animation: none;
+  }
+}
