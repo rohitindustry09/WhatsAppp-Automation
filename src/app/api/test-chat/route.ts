@@ -54,7 +54,7 @@ export async function POST(request: Request) {
   const parsed = sendSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Type a message first" }, { status: 400 });
   if (!(await workerRunning())) {
-    return NextResponse.json({ error: "The bot isn't running. It starts with the app, so restart `npm run dev`." }, { status: 503 });
+    return NextResponse.json({ error: "The bot isn't running. It starts with the app, so restart `npm start` (or `npm run dev` while developing)." }, { status: 503 });
   }
   await sendTestMessage(parsed.data.text);
   return NextResponse.json({ ok: true });

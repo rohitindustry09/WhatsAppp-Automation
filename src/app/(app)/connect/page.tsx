@@ -212,7 +212,7 @@ export default function ConnectPage() {
 
             {status === "STOPPED" && (
               <p className="rounded-xl p-3 text-sm" style={{ background: "var(--amber-soft)" }}>
-                The WhatsApp worker isn&apos;t running. It starts together with the app, so restart <code className="font-mono">npm run dev</code>.
+                The WhatsApp worker isn&apos;t running. It starts together with the app, so restart <code className="font-mono">npm start</code>.
               </p>
             )}
             {waError && (

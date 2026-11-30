@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   const account = await db.whatsAppAccount.findFirstOrThrow({ where: { workspaceId: workspace.id } });
   const workerAlive = account.heartbeatAt && Date.now() - account.heartbeatAt.getTime() <= WORKER_ALIVE_MS;
   if (!workerAlive) {
-    return NextResponse.json({ error: "The WhatsApp worker isn't running. Restart `npm run dev`." }, { status: 503 });
+    return NextResponse.json({ error: "The WhatsApp worker isn't running. Restart `npm start`." }, { status: 503 });
   }
 
   // Show "Starting…" immediately; the worker picks the command up within a second.

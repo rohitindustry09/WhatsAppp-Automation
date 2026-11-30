@@ -233,7 +233,7 @@ export default function TestChatPage() {
           )}
           {setup && !setup.workerRunning && (
             <p className="rounded-xl p-3 text-sm" style={{ background: "var(--amber-soft)" }} role="status">
-              The bot isn&apos;t running, so it can&apos;t answer. It starts together with the app: restart <code className="font-mono">npm run dev</code>.
+              The bot isn&apos;t running, so it can&apos;t answer. It starts together with the app: restart <code className="font-mono">npm start</code>.
             </p>
           )}
           {setup && setup.aiOn && setup.aiError && (
