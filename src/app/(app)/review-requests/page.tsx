@@ -46,6 +46,12 @@ interface SendResult {
   skipped: { noPhone: number; noEmail: number; optedOut: number; alreadyAsked: number; notOnTestList: number };
 }
 
+interface Reach {
+  phone: boolean;
+  email: boolean;
+  optedOut: boolean;
+}
+
 type Mode = "confirmed" | "probable";
 type Age = "any" | "3m" | "3-12m" | "1-2y" | "2-3y" | "3y+";
 
@@ -77,7 +83,8 @@ export default function ReviewRequestsPage() {
   const list = useApi<ListResponse>(`/api/review-requests?${qs.toString()}`);
   const data = list.data;
 
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Each chosen customer, and what they can be reached on (so the counts below are exact across pages).
+  const [selected, setSelected] = useState<Map<string, Reach>>(new Map());
   const [channels, setChannels] = useState<{ whatsapp: boolean; email: boolean }>({ whatsapp: true, email: false });
   const [name, setName] = useState(`Review request ${new Date().toLocaleDateString([], { day: "numeric", month: "short" })}`);
   const [whatsappBody, setWhatsappBody] = useState(DEFAULT_WHATSAPP_REVIEW);
@@ -93,21 +100,22 @@ export default function ReviewRequestsPage() {
     setPage(1);
   };
 
-  function toggle(key: string) {
+  const reachOf = (c: CustomerRow): Reach => ({ phone: Boolean(c.phone), email: Boolean(c.email), optedOut: c.optedOut });
+  function toggle(c: CustomerRow) {
     setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
+      const next = new Map(prev);
+      if (next.has(c.key)) next.delete(c.key);
+      else next.set(c.key, reachOf(c));
       return next;
     });
   }
-  const pageKeys = data?.customers.map((c) => c.key) ?? [];
-  const pageAllChosen = pageKeys.length > 0 && pageKeys.every((k) => selected.has(k));
+  const pageRows = data?.customers ?? [];
+  const pageAllChosen = pageRows.length > 0 && pageRows.every((c) => selected.has(c.key));
 
   async function selectEverything() {
     const res = await fetch(`/api/review-requests?${qs.toString()}&keys=1`, { cache: "no-store" });
-    const json = (await res.json()) as { keys: string[] };
-    setSelected(new Set(json.keys));
+    const json = (await res.json()) as { people: ({ key: string } & Reach)[] };
+    setSelected(new Map(json.people.map((p) => [p.key, { phone: p.phone, email: p.email, optedOut: p.optedOut }])));
   }
 
   function insert(token: string) {
@@ -132,17 +140,23 @@ export default function ReviewRequestsPage() {
   const missingLink = Boolean(sample && sample.links.length === 0 && /\{\{\s*review_links?\s*\}\}/.test(whatsappBody));
 
   const count = selected.size;
-  const canSend = !busy && count > 0 && (channels.whatsapp || channels.email) && (!channels.whatsapp || whatsappBody.trim()) && (!channels.email || (emailSubject.trim() && emailBody.trim())) && name.trim();
+  const chosen = [...selected.values()];
+  const waCount = chosen.filter((r) => r.phone && !r.optedOut).length;
+  const mailCount = chosen.filter((r) => r.email).length;
+  // Someone is reached when at least one of the turned-on channels works for them.
+  const reached = chosen.filter((r) => (channels.whatsapp && r.phone && !r.optedOut) || (channels.email && r.email)).length;
+  const anyChannel = channels.whatsapp || channels.email;
+  const canSend = !busy && reached > 0 && anyChannel && (!channels.whatsapp || whatsappBody.trim()) && (!channels.email || (emailSubject.trim() && emailBody.trim())) && name.trim();
 
   async function send() {
-    const chosen = [channels.whatsapp ? "WhatsApp" : "", channels.email ? "email" : ""].filter(Boolean).join(" and ");
-    if (!window.confirm(`Send a review request by ${chosen} to ${count} customer${count === 1 ? "" : "s"}?\n\nWhatsApp messages go out slowly (6 to 14 seconds apart) and within safe daily limits, so a long list takes several days. Customers already asked about the same order are skipped.`)) return;
+    const via = [channels.whatsapp ? "WhatsApp" : "", channels.email ? "email" : ""].filter(Boolean).join(" and ");
+    if (!window.confirm(`Send a review request by ${via} to ${reached} customer${reached === 1 ? "" : "s"}${channels.whatsapp && channels.email ? ` (${waCount} on WhatsApp, ${mailCount} by email)` : ""}?\n\nWhatsApp messages go out slowly (6 to 14 seconds apart) and within safe daily limits, so a long list takes several days. Customers already asked about the same order are skipped.`)) return;
     setBusy(true);
     setNotice("");
     const res = await sendJson("/api/review-requests/send", "POST", {
       name,
       filters: { mode, olderThanDays: range.older, newerThanDays: range.newer },
-      keys: [...selected],
+      keys: [...selected.keys()],
       channels: [channels.whatsapp ? "whatsapp" : null, channels.email ? "email" : null].filter(Boolean),
       whatsappBody,
       emailSubject,
@@ -156,7 +170,7 @@ export default function ReviewRequestsPage() {
     const r = res.data as unknown as SendResult;
     const skipped = Object.values(r.skipped).reduce((a, b) => a + b, 0);
     setNotice(`Queued ${r.whatsapp} WhatsApp message${r.whatsapp === 1 ? "" : "s"} and ${r.email} email${r.email === 1 ? "" : "s"}.${skipped ? ` ${skipped} skipped (${[r.skipped.noPhone && `${r.skipped.noPhone} no phone`, r.skipped.noEmail && `${r.skipped.noEmail} no email`, r.skipped.optedOut && `${r.skipped.optedOut} opted out`, r.skipped.alreadyAsked && `${r.skipped.alreadyAsked} already asked`, r.skipped.notOnTestList && `${r.skipped.notOnTestList} not on the test list`].filter(Boolean).join(", ")}).` : ""}`);
-    setSelected(new Set());
+    setSelected(new Map());
     list.reload();
   }
 
@@ -219,7 +233,7 @@ export default function ReviewRequestsPage() {
             <>
               <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3 text-sm" style={{ borderColor: "var(--line)" }}>
                 <label className="flex items-center gap-2">
-                  <input type="checkbox" checked={pageAllChosen} onChange={() => setSelected((prev) => { const next = new Set(prev); for (const k of pageKeys) (pageAllChosen ? next.delete(k) : next.add(k)); return next; })} />
+                  <input type="checkbox" checked={pageAllChosen} onChange={() => setSelected((prev) => { const next = new Map(prev); for (const c of pageRows) { if (pageAllChosen) next.delete(c.key); else next.set(c.key, reachOf(c)); } return next; })} />
                   Select this page
                 </label>
                 {data.total > data.customers.length && (
@@ -228,7 +242,7 @@ export default function ReviewRequestsPage() {
                   </button>
                 )}
                 {count > 0 && (
-                  <button type="button" className="btn btn-quiet" onClick={() => setSelected(new Set())}>
+                  <button type="button" className="btn btn-quiet" onClick={() => setSelected(new Map())}>
                     Clear ({count})
                   </button>
                 )}
@@ -237,7 +251,7 @@ export default function ReviewRequestsPage() {
                 {data.customers.map((c) => (
                   <li key={c.key}>
                     <label className="row cursor-pointer items-start gap-3">
-                      <input type="checkbox" className="mt-1" checked={selected.has(c.key)} onChange={() => toggle(c.key)} />
+                      <input type="checkbox" className="mt-1" checked={selected.has(c.key)} onChange={() => toggle(c)} />
                       <div className="min-w-0 flex-1">
                         <p className="row-name">
                           {c.name || <span className="font-normal text-sub">No name</span>}
@@ -282,15 +296,35 @@ export default function ReviewRequestsPage() {
 
         <section className="card card-pad space-y-4 lg:sticky lg:top-4" aria-label="Write the message" data-reveal>
           <h2 className="text-lg font-semibold">Message</h2>
-          <div className="flex flex-wrap gap-4 text-sm">
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={channels.whatsapp} onChange={(e) => setChannels({ ...channels, whatsapp: e.target.checked })} />
-              WhatsApp
-            </label>
-            <label className="flex items-center gap-2" title={data?.emailConfigured ? undefined : "Email needs SMTP settings on the server"}>
-              <input type="checkbox" checked={channels.email} disabled={!data?.emailConfigured} onChange={(e) => setChannels({ ...channels, email: e.target.checked })} />
-              Email
-            </label>
+          <div>
+            <p className="mb-2 text-sm font-medium">Send to</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {(
+                [
+                  { id: "whatsapp", title: "Phone numbers", sub: "WhatsApp message", total: data?.withPhone ?? 0, picked: waCount, off: false },
+                  { id: "email", title: "Email addresses", sub: data?.emailConfigured === false ? "Needs SMTP settings" : "Email", total: data?.withEmail ?? 0, picked: mailCount, off: data?.emailConfigured === false },
+                ] as const
+              ).map((c) => (
+                <div key={c.id} className="flex items-center justify-between gap-3 rounded-xl border p-3" style={{ borderColor: "var(--line)", opacity: c.off ? 0.55 : 1 }}>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">{c.title}</p>
+                    <p className="truncate text-xs text-sub">
+                      {c.sub} · {count > 0 ? `${c.picked} of ${count} chosen` : `${c.total} available`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={channels[c.id]}
+                    aria-label={`Send to ${c.title.toLowerCase()}`}
+                    className="switch"
+                    disabled={c.off}
+                    onClick={() => setChannels({ ...channels, [c.id]: !channels[c.id] })}
+                  />
+                </div>
+              ))}
+            </div>
+            {!anyChannel && <p className="mt-2 text-xs" style={{ color: "var(--amber-deep)" }}>Both are off. Turn on phone numbers, email addresses, or both.</p>}
           </div>
           {data && !data.emailConfigured && (
             <p className="text-xs text-sub">
@@ -337,7 +371,7 @@ export default function ReviewRequestsPage() {
           )}
 
           <button className="btn btn-primary w-full" disabled={!canSend} onClick={send}>
-            {busy ? "Queuing…" : `Send to ${count} customer${count === 1 ? "" : "s"}`}
+            {busy ? "Queuing…" : `Send to ${reached} customer${reached === 1 ? "" : "s"}`}
           </button>
           {notice && (
             <p role="status" className="text-sm">

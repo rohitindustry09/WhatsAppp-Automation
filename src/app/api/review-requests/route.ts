@@ -27,7 +27,8 @@ export async function GET(request: Request) {
   };
   const { customers, ordersWithoutContact, needsReimport } = await findCandidates(filters);
 
-  if (params.get("keys") === "1") return NextResponse.json({ keys: customers.map((c) => c.key) });
+  // Everyone matching (for "select all"): who they are and what they can be reached on.
+  if (params.get("keys") === "1") return NextResponse.json({ people: customers.map((c) => ({ key: c.key, phone: Boolean(c.phone), email: Boolean(c.email), optedOut: c.optedOut })) });
 
   const page = Math.max(1, Number(params.get("page")) || 1);
   const shown = customers.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
