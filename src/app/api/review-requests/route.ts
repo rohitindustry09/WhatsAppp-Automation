@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { emailConfigured } from "@/lib/email";
-import { findCandidates, reviewLinkMap, varsFor, type DeliveredMode } from "@/lib/review-requests";
+import { findCandidatesCached, reviewLinkMap, varsFor, type DeliveredMode } from "@/lib/review-requests";
 import { getWorkspace } from "@/lib/workspace";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
     q: (params.get("q") ?? "").slice(0, 80),
     hideAsked: params.get("hideAsked") !== "0",
   };
-  const { customers, ordersWithoutContact, needsReimport } = await findCandidates(filters);
+  const { customers, ordersWithoutContact, needsReimport } = await findCandidatesCached(filters);
 
   // Everyone matching (for "select all"): who they are and what they can be reached on.
   if (params.get("keys") === "1") return NextResponse.json({ people: customers.map((c) => ({ key: c.key, phone: Boolean(c.phone), email: Boolean(c.email), optedOut: c.optedOut })) });

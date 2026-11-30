@@ -52,7 +52,7 @@ export interface ReviewCustomer {
 /** Shipped this long ago with no trouble reported: counted as delivered in the wider setting. */
 export const PROBABLE_AFTER_DAYS = 14;
 const NOT_DELIVERED = ["failure", "attempted_delivery", "ready_for_pickup"];
-const MAX_ORDERS = 50_000;
+const MAX_ORDERS = 20_000;
 const MAX_RECIPIENTS = 5_000;
 const DAY = 86_400_000;
 
@@ -152,6 +152,22 @@ export async function findCandidates(filters: ReviewFilters, now: Date = new Dat
   customers = customers.sort((a, b) => (b.orders[0]?.orderedAt.getTime() ?? 0) - (a.orders[0]?.orderedAt.getTime() ?? 0));
   return { customers, ordersWithoutContact, needsReimport };
 }
+
+const cache = new Map<string, { at: number; result: CandidateResult }>();
+const CACHE_MS = 30_000;
+
+/** The same list for repeated page loads and keystrokes within half a minute (the list is rebuilt from thousands of orders). */
+export async function findCandidatesCached(filters: ReviewFilters): Promise<CandidateResult> {
+  const key = JSON.stringify(filters);
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.result;
+  const result = await findCandidates(filters);
+  if (cache.size >= 20) cache.delete(cache.keys().next().value as string);
+  cache.set(key, { at: Date.now(), result });
+  return result;
+}
+
+export const clearCandidateCache = (): void => cache.clear();
 
 /** The review page of each product (found in the saved catalogue by name), by short product name. */
 export async function reviewLinkMap(titles: string[]): Promise<Map<string, string>> {
@@ -264,6 +280,7 @@ export async function sendReviewRequests(input: SendInput, now: Date = new Date(
       }
     }
   }
+  clearCandidateCache();
   if (campaign && result.whatsapp === 0) await db.campaign.update({ where: { id: campaign.id }, data: { status: "DONE" } });
   return result;
 }

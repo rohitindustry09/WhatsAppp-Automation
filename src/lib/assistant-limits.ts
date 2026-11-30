@@ -42,6 +42,9 @@ export function beginAssistantCall(): boolean {
   return true;
 }
 
+/** How many customers are waiting for (or being answered by) the model right now. */
+export const assistantWaiting = (): number => waiting;
+
 export function endAssistantCall(): void {
   waiting = Math.max(0, waiting - 1);
 }

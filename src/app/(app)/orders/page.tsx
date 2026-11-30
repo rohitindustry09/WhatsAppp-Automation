@@ -96,7 +96,7 @@ export default function OrdersPage() {
   const [page, setPage] = useState(1);
   // Read-only: this page only lists orders. Nothing here confirms, cancels or edits an order.
   const query = `/api/orders?filter=${filter}&q=${encodeURIComponent(q)}&payment=${payment}&fulfillment=${fulfillment}&page=${page}`;
-  const { data } = useApi<OrdersResponse>(query, 8000);
+  const { data } = useApi<OrdersResponse>(query, 30000);
   const stats = data?.stats;
   const pages = data ? Math.max(1, Math.ceil(data.matching / data.pageSize)) : 1;
   const reset = <T,>(set: (v: T) => void) => (v: T) => {

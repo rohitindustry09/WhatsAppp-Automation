@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EmptyPanel } from "@/components/ui/EmptyPanel";
 import { RowsSkeleton } from "@/components/ui/Skeletons";
 import { Slate } from "@/components/ui/Slate";
@@ -73,8 +73,18 @@ export default function ReviewRequestsPage() {
   const [mode, setMode] = useState<Mode>("confirmed");
   const [age, setAge] = useState<Age>("any");
   const [q, setQ] = useState("");
+  const [qTyped, setQTyped] = useState("");
   const [hideAsked, setHideAsked] = useState(true);
   const [page, setPage] = useState(1);
+
+  // The list is looked up half a second after the last keystroke, not on every letter.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setQ(qTyped);
+      setPage(1);
+    }, 500);
+    return () => clearTimeout(t);
+  }, [qTyped]);
 
   const range = AGE[age];
   const qs = new URLSearchParams({ mode, q, hideAsked: hideAsked ? "1" : "0", page: String(page) });
@@ -214,7 +224,7 @@ export default function ReviewRequestsPage() {
             </option>
           ))}
         </select>
-        <input className="input min-w-52 flex-1" placeholder="Search name, phone, email, order or product" value={q} onChange={(e) => reset(setQ)(e.target.value)} aria-label="Search customers" />
+        <input className="input min-w-52 flex-1" placeholder="Search name, phone, email, order or product" value={qTyped} onChange={(e) => setQTyped(e.target.value)} aria-label="Search customers" />
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={hideAsked} onChange={(e) => reset(setHideAsked)(e.target.checked)} />
           Hide customers already asked

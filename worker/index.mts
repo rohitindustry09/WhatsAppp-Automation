@@ -24,6 +24,8 @@ import { db } from "../src/lib/db";
 import { handleInbound } from "../src/lib/bot";
 import { refreshStock, runImport } from "../src/lib/shopify-import";
 import { dropStaleCheckouts } from "../src/lib/session";
+import { assistantWaiting } from "../src/lib/assistant-limits";
+import os from "node:os";
 import { FailureBreaker, decide, pacingConfig, pacingFacts, typingDelayMs } from "../src/lib/send-pacing";
 import { runOrderAutomation, sendDueReorderReminders, sendDueReviewRequests } from "../src/lib/automations";
 import { sendAbandonedReminders } from "../src/lib/abandoned";
@@ -316,8 +318,32 @@ async function heartbeat() {
   await db.whatsAppAccount.update({ where: { id: accountId }, data: { heartbeatAt: new Date() } });
 }
 
-const STOCK_REFRESH_MS = Number(process.env.STOCK_REFRESH_MINUTES ?? 5) * 60_000;
-const CHANGES_REFRESH_MS = Number(process.env.PRODUCT_REFRESH_MINUTES ?? 30) * 60_000;
+const STOCK_REFRESH_MS = Number(process.env.STOCK_REFRESH_MINUTES ?? 10) * 60_000;
+const CHANGES_REFRESH_MS = Number(process.env.PRODUCT_REFRESH_MINUTES ?? 60) * 60_000;
+
+/**
+ * Background jobs (catalogue refreshes, reminders) run one at a time and never while a customer is waiting for the
+ * assistant: on a small server they would compete with the model for memory and the database. A skipped job simply runs
+ * the next time round.
+ */
+let backgroundBusy = false;
+async function background(fn: () => Promise<unknown>): Promise<void> {
+  if (backgroundBusy || assistantWaiting() > 0) return;
+  backgroundBusy = true;
+  try {
+    await fn();
+  } finally {
+    backgroundBusy = false;
+  }
+}
+
+/** A line in the log every few minutes, so a crash on a small server can be traced to running out of memory. */
+async function logMemory() {
+  const mb = (n: number) => Math.round(n / 1048576);
+  const { rss, heapUsed } = process.memoryUsage();
+  const free = mb(os.freemem());
+  log[free < 300 ? "warn" : "info"]({ rssMB: mb(rss), heapMB: mb(heapUsed), freeMB: free, totalMB: mb(os.totalmem()) }, free < 300 ? "memory is low on this server" : "memory");
+}
 
 /** Stores that have been imported at least once (an empty catalogue is the dashboard's to start, not ours). */
 const importedStores = () => db.shopifyStore.findMany({ where: { lastSyncAt: { not: null } } });
@@ -416,16 +442,17 @@ async function main() {
   void loop(codReminders, 60_000);
   void loop(async () => void (await dropStaleCheckouts()), 15 * 60_000);
   // Review requests a few days after an order (only when the owner has switched that message on).
-  void loop(async () => void (await sendDueReviewRequests()), 30 * 60_000);
-  void loop(async () => void (await sendDueReorderReminders()), 60 * 60_000);
+  void loop(() => background(sendDueReviewRequests), 30 * 60_000);
+  void loop(() => background(sendDueReorderReminders), 60 * 60_000);
+  void loop(logMemory, 5 * 60_000);
   // Review-request emails go out one at a time, a few seconds apart.
   void loop(async () => void (await drainOneEmail()), 4_000);
-  void loop(async () => void (await sendAbandonedReminders()), 15 * 60_000);
+  void loop(() => background(sendAbandonedReminders), 15 * 60_000);
   // The catalogue kept here follows the store: stock and prices every few minutes, a fuller refresh less often.
   // (started a minute after start-up, so they never compete with the model loading and the first customers)
   setTimeout(() => {
-    void loop(refreshStockAll, STOCK_REFRESH_MS);
-    void loop(refreshChangesAll, CHANGES_REFRESH_MS);
+    void loop(() => background(refreshStockAll), STOCK_REFRESH_MS);
+    void loop(() => background(refreshChangesAll), CHANGES_REFRESH_MS);
   }, 60_000);
   log.info(hasLinkedSession() ? "worker started, resuming linked session" : "worker started, waiting for QR request");
 }

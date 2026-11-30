@@ -112,16 +112,20 @@ function variantsJson(variants: ProductPayload["variants"]): string {
 export async function refreshStock(store: ShopifyStore): Promise<number> {
   let url: string | null = `products.json?limit=${PAGE}&status=active&fields=id,variants`;
   let updated = 0;
+  // What is saved now, so that only products whose price or stock really changed are written (a big catalogue would
+  // otherwise be thousands of writes every few minutes, holding up the customers' chats).
+  const saved = new Map((await db.product.findMany({ where: { storeId: store.id }, select: { id: true, shopifyId: true, price: true, inStock: true, variants: true } })).map((p) => [p.shopifyId, p]));
   while (url) {
     const { json, next }: { json: Record<string, unknown>; next: string | null } = await shopifyFetchPage(store, url);
     const rows = (json.products as Pick<ProductPayload, "id" | "variants">[] | undefined) ?? [];
+    const changes = [];
     for (const p of rows) {
-      const result = await db.product.updateMany({
-        where: { storeId: store.id, shopifyId: String(p.id) },
-        data: { price: p.variants[0]?.price ?? "0", inStock: p.variants.some((v) => (v.inventory_quantity ?? 1) > 0), variants: variantsJson(p.variants) },
-      });
-      updated += result.count;
+      const before = saved.get(String(p.id));
+      const data = { price: p.variants[0]?.price ?? "0", inStock: p.variants.some((v) => (v.inventory_quantity ?? 1) > 0), variants: variantsJson(p.variants) };
+      if (before && (before.price !== data.price || before.inStock !== data.inStock || before.variants !== data.variants)) changes.push(db.product.update({ where: { id: before.id }, data }));
     }
+    if (changes.length > 0) await db.$transaction(changes);
+    updated += changes.length;
     url = next;
   }
   return updated;
