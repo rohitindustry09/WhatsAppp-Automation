@@ -331,3 +331,29 @@ model AbandonedReminder {
   contactId  String
   createdAt  DateTime @default(now())
 }
+
+// One row per order a review request was sent for, per channel, so nobody is asked twice about the same order.
+model ReviewInvite {
+  id        String   @id @default(cuid())
+  orderId   String
+  channel   String   // whatsapp | email
+  createdAt DateTime @default(now())
+
+  @@unique([orderId, channel])
+}
+
+// Emails waiting to go out (the worker sends them a few seconds apart, within a daily limit).
+model EmailJob {
+  id        String   @id @default(cuid())
+  toEmail   String
+  toName    String   @default("")
+  subject   String
+  body      String
+  status    String   @default("QUEUED") // QUEUED | SENT | FAILED
+  error     String?
+  sendAfter DateTime @default(now())
+  sentAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([status, sendAfter])
+}

@@ -28,6 +28,7 @@ import { FailureBreaker, decide, pacingConfig, pacingFacts, typingDelayMs } from
 import { runOrderAutomation, sendDueReorderReminders, sendDueReviewRequests } from "../src/lib/automations";
 import { sendAbandonedReminders } from "../src/lib/abandoned";
 import { notifyRestocked } from "../src/lib/restock";
+import { drainOneEmail } from "../src/lib/email";
 import { getConversation } from "../src/lib/outbox";
 import { fromJid, normalizePhone, toJid } from "../src/lib/phone";
 import { getWorkspace } from "../src/lib/workspace";
@@ -417,6 +418,8 @@ async function main() {
   // Review requests a few days after an order (only when the owner has switched that message on).
   void loop(async () => void (await sendDueReviewRequests()), 30 * 60_000);
   void loop(async () => void (await sendDueReorderReminders()), 60 * 60_000);
+  // Review-request emails go out one at a time, a few seconds apart.
+  void loop(async () => void (await drainOneEmail()), 4_000);
   void loop(async () => void (await sendAbandonedReminders()), 15 * 60_000);
   // The catalogue kept here follows the store: stock and prices every few minutes, a fuller refresh less often.
   // (started a minute after start-up, so they never compete with the model loading and the first customers)

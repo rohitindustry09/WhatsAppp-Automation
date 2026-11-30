@@ -31,6 +31,7 @@ export const NAV_SECTIONS: NavSection[] = [
         children: [
           { url: "/contacts", label: "Contacts" },
           { url: "/broadcasts", label: "Broadcasts" },
+          { url: "/review-requests", label: "Review requests" },
         ],
       },
       { url: "/products", label: "Catalogue", icon: "box" },
