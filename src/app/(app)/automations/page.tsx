@@ -54,6 +54,20 @@ const code = (v: string) => (
 export default function AutomationsPage() {
   const { data, reload } = useApi<{ automations: AutomationRow[] }>("/api/automations");
   const model = useApi<{ modelFound: boolean; file: string | null; sizeMB: number | null; lastError: { message: string; at: string } | null; freshAfterMinutes: number }>("/api/ai", 10000);
+  // The model download button: while a download runs the status is read every second and a half.
+  const [pressed, setPressed] = useState(false);
+  const [dlPoll, setDlPoll] = useState(0);
+  const dl = useApi<{ phase: "idle" | "downloading" | "verifying" | "done" | "failed"; receivedBytes: number; totalBytes: number; message: string; modelFound: boolean }>("/api/ai/model", dlPoll);
+  const dlPhase = dl.data?.phase ?? "idle";
+  const dlRunning = dlPhase === "downloading" || dlPhase === "verifying";
+  const wantPoll = dlRunning || (pressed && dlPhase === "idle") ? 1500 : 0;
+  if (wantPoll !== dlPoll) setDlPoll(wantPoll);
+
+  async function startDownload(check = false) {
+    setPressed(true);
+    await sendJson(`/api/ai/model${check ? "?check=1" : ""}`, "POST");
+    dl.reload();
+  }
   const [freshHours, setFreshHours] = useState<string | null>(null);
   const [freshSaved, setFreshSaved] = useState(false);
   const [refreshedNote, setRefreshedNote] = useState("");
@@ -126,6 +140,11 @@ export default function AutomationsPage() {
                   {modelReady ? `local model · ${model.data?.file ?? ""} (${model.data?.sizeMB} MB)` : "model not downloaded"}
                 </span>
               )}
+              {isAi && modelReady && (
+                <button className="btn btn-quiet" disabled={dlRunning} onClick={() => startDownload(true)}>
+                  {dlRunning ? (dlPhase === "verifying" ? "Checking the file…" : "Downloading…") : "Check / repair the model file"}
+                </button>
+              )}
               {!isAi && <>sent {a._count.logs} time{a._count.logs === 1 ? "" : "s"}</>}
             </p>
           </div>
@@ -167,8 +186,30 @@ export default function AutomationsPage() {
           </div>
         )}
         {isAi && !modelReady && model.data && (
-          <p className="mt-3 rounded-xl p-3 text-sm" style={{ background: "var(--amber-soft)" }} role="status">
-            The AI model isn&apos;t downloaded yet. Run <code className="font-mono">npm run ai:download</code> in the project folder (about 2 GB, once), then restart.
+          <div className="mt-3 rounded-xl p-3 text-sm" style={{ background: "var(--amber-soft)" }} role="status">
+            <p>
+              The AI model isn&apos;t downloaded yet (about 2.1 GB, once). Download it here, or run <code className="font-mono">npm run ai:download</code> in the project folder.
+            </p>
+            {dlRunning && dl.data ? (
+              <div className="mt-2">
+                <progress className="w-full" max={dl.data.totalBytes} value={dl.data.receivedBytes} aria-label="Model download progress" />
+                <p className="mt-1 text-xs">
+                  {dlPhase === "verifying" ? "Checking the file…" : `${Math.round((dl.data.receivedBytes / dl.data.totalBytes) * 100)}%  (${Math.round(dl.data.receivedBytes / 1e6)} of ${Math.round(dl.data.totalBytes / 1e6)} MB). You can leave this page; the download keeps going.`}
+                </p>
+              </div>
+            ) : (
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <button className="btn btn-primary" onClick={() => startDownload()}>
+                  {dlPhase === "failed" ? "Try the download again" : "Download the AI model"}
+                </button>
+                {dlPhase === "failed" && <span role="alert">{dl.data?.message}</span>}
+              </div>
+            )}
+          </div>
+        )}
+        {isAi && modelReady && dlPhase === "done" && (
+          <p className="mt-3 rounded-xl p-3 text-sm" style={{ background: "var(--lav-soft)" }} role="status">
+            The model is downloaded. It loads in the background within a minute, and the assistant starts answering with it.
           </p>
         )}
         {isAi && model.data?.lastError && (

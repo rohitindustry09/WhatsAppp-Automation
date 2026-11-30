@@ -11,7 +11,7 @@
     "worker": "tsx worker/index.mts",
     "setup": "node scripts/init-env.mjs && prisma db push",
     "dev:web": "next dev",
-    "ai:download": "node scripts/download-ai-model.mjs"
+    "ai:download": "tsx scripts/download-ai-model.mts"
   },
   "dependencies": {
     "@fontsource-variable/plus-jakarta-sans": "^5.3.0",

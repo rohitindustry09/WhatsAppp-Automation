@@ -380,6 +380,24 @@ async function main() {
     log.info("AI model file found; it loads only when the AI assistant is switched on");
   }
 
+  // A model downloaded from the dashboard while the worker is running: load it as soon as it appears (only when the
+  // assistant is switched on, so nothing is loaded for nothing).
+  let modelLoadStarted = Boolean(findModelFile() && aiSetting?.enabled);
+  void loop(async () => {
+    if (modelLoadStarted || !findModelFile()) return;
+    const on = await db.automation.findFirst({ where: { workspaceId: workspace.id, key: AI_KEY } });
+    if (!on?.enabled) return;
+    modelLoadStarted = true;
+    log.info("AI model found, loading it in the background");
+    void chatModel.warmUp?.().then(
+      () => log.info("AI model ready"),
+      (err) => {
+        modelLoadStarted = false;
+        log.error({ err }, "AI model failed to load; the numbered menu will be used");
+      },
+    );
+  }, 30_000);
+
   // Already linked on this machine: resume silently. Otherwise wait for the dashboard button.
   if (hasLinkedSession()) {
     await setStatus("RECONNECTING");
