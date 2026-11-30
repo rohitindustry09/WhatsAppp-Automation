@@ -63,11 +63,11 @@ const freeBytes = (dir: string): number | null => {
  * result says whether the file is ready.
  */
 export async function downloadModel(spec: ModelSpec = DEFAULT_MODEL, onProgress?: (phase: "downloading" | "verifying", received: number) => void): Promise<DownloadResult> {
-  const target = path.join(spec.dir, spec.file);
+  const target = path.join(/*turbopackIgnore: true*/ spec.dir, spec.file);
   const partial = `${target}.part`;
   try {
     mkdirSync(spec.dir, { recursive: true });
-    if (existsSync(target)) {
+    if (existsSync(/*turbopackIgnore: true*/ target)) {
       onProgress?.("verifying", spec.size);
       if ((await sha256Of(target)) === spec.sha256) return { ok: true };
       rmSync(target); // does not match: downloaded again
