@@ -705,6 +705,17 @@ How can we help you today?` && lacks(hello, "Product Inquiry"));
   const noProduct = await say(await newContact("919200000021", "Pia Das"), "let me know when it is back in stock");
   check("with no product in mind it asks which one to watch", has(noProduct, "Which product should I watch"));
 
+  // ---------- the model is still loading (just downloaded or restarted) ----------
+  const { setModelState } = await import("../src/lib/ai-registry");
+  const loadingChat = await newContact("919200000030", "Lo Ad");
+  setModelState("loading");
+  const callsLoading = calls.length;
+  const warming = await say(loadingChat, "do you have brass lamps?");
+  check("while the model is loading, a customer is told at once that it is starting up (no menu, no waiting for a timeout, no model call)", has(warming, "just starting up", "send your message again") && calls.length === callsLoading);
+  setModelState("failed");
+  check("if the model could not be loaded, the numbered menu answers and the model is not asked", has(await say(loadingChat, "hello there, anything"), "Product Inquiry") && calls.length === callsLoading);
+  setModelState("ready");
+
   // ---------- emojis: chosen by code, so they always match what the reply says ----------
   check("a model's random emoji is replaced by the one that fits the topic (delivery gets a truck, not a party)", withFittingEmoji("Delivery takes 4-6 working days. 🎉🎉") === "Delivery takes 4-6 working days. 🚚");
   check("bad news gets a sorry face, never a smile", withFittingEmoji("Sorry, the Copper Lota is sold out right now 😊") === "Sorry, the Copper Lota is sold out right now 😔");

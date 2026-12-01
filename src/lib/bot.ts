@@ -1,7 +1,7 @@
 import type { Contact, Conversation } from "@prisma/client";
 import { db } from "./db";
 import { checkReply, isInjectionAttempt, knowledgeIsUsable, needsPerson, sanitizeUserText, withTimeout } from "./ai-guard";
-import { getChatModel } from "./ai-registry";
+import { getChatModel, getModelState } from "./ai-registry";
 import { rateLastTurn, recordTurn, redact } from "./learning";
 import { ackMessage, detailsAck, isAck, withAck, type Analysis } from "./ack";
 import { advanceCheckout, rememberProduct } from "./checkout";
@@ -317,6 +317,7 @@ async function handOff(conversation: Conversation, send: Send, lead = "Connectin
 // never by the model. With the assistant off, no model, a problem, or a queue, the numbered menu answers instead.
 // ---------------------------------------------------------------------------------------------
 
+const AI_WARMING_UP = "I'm just starting up and will be ready in a minute or two. 🙏 Please send your message again shortly and I'll answer it.";
 const AI_TIMEOUT_MS = Number(process.env.ASSISTANT_TIMEOUT_MS ?? 90_000);
 const AI_HISTORY_MESSAGES = 14;
 /** How long a "would you like me to connect you with our team?" stays open for a yes */
@@ -496,6 +497,16 @@ async function tryAssistant({ contact, conversation, send }: Ctx, text: string):
   if (!model) return false;
   const ai = await db.automation.findUnique({ where: { workspaceId_key: { workspaceId: contact.workspaceId, key: AI_KEY } } });
   if (!ai?.enabled) return false;
+
+  // The model is still being loaded into memory (just downloaded or restarted): say so at once, kindly, instead of
+  // making the customer wait out a timeout and then get a menu or an apology.
+  if (getModelState() === "loading") {
+    await recordTurn(conversation.id, sanitizeUserText(text, AI_MAX_USER_CHARS) || text, "reply", AI_WARMING_UP);
+    await send(AI_WARMING_UP);
+    return true;
+  }
+  // The model could not be loaded (the dashboard says why): the numbered menu answers, and it is not reloaded for every message.
+  if (getModelState() === "failed") return false;
 
   let message = sanitizeUserText(text, AI_MAX_USER_CHARS);
   if (!message) return false;

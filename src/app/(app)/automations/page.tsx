@@ -53,7 +53,7 @@ const code = (v: string) => (
 
 export default function AutomationsPage() {
   const { data, reload } = useApi<{ automations: AutomationRow[] }>("/api/automations");
-  const model = useApi<{ modelFound: boolean; file: string | null; sizeMB: number | null; lastError: { message: string; at: string } | null; freshAfterMinutes: number }>("/api/ai", 10000);
+  const model = useApi<{ modelFound: boolean; file: string | null; sizeMB: number | null; lastError: { message: string; at: string } | null; freshAfterMinutes: number; modelState: { state: string; error?: string } | null }>("/api/ai", 10000);
   // The model download button: while a download runs the status is read every second and a half.
   const [pressed, setPressed] = useState(false);
   const [dlPoll, setDlPoll] = useState(0);
@@ -140,6 +140,9 @@ export default function AutomationsPage() {
                   {modelReady ? `local model · ${model.data?.file ?? ""} (${model.data?.sizeMB} MB)` : "model not downloaded"}
                 </span>
               )}
+              {isAi && modelReady && model.data?.modelState?.state === "loading" && <span className="tag" data-tone="info">loading into memory…</span>}
+              {isAi && modelReady && model.data?.modelState?.state === "ready" && <span className="tag" data-tone="good">ready</span>}
+              {isAi && modelReady && model.data?.modelState?.state === "failed" && <span className="tag" data-tone="bad">could not load</span>}
               {isAi && modelReady && (
                 <button className="btn btn-quiet" disabled={dlRunning} onClick={() => startDownload(true)}>
                   {dlRunning ? (dlPhase === "verifying" ? "Checking the file…" : "Downloading…") : "Check / repair the model file"}

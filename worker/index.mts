@@ -35,7 +35,8 @@ import { getConversation } from "../src/lib/outbox";
 import { fromJid, normalizePhone, toJid } from "../src/lib/phone";
 import { getWorkspace } from "../src/lib/workspace";
 import { nextRealOutboxMessage, processPendingTestMessages, releaseDueTestReplies } from "../src/lib/test-chat";
-import { registerChatModel } from "../src/lib/ai-registry";
+import { registerChatModel, setModelState } from "../src/lib/ai-registry";
+import { explainAssistantError } from "../src/lib/assistant-status";
 import { AI_KEY } from "../src/lib/automation-defaults";
 import { createLlamaChatModel, findModelFile } from "./ai-llama.mjs";
 
@@ -393,37 +394,43 @@ async function main() {
   // The local AI model loads on the first question, so this costs nothing while it is switched off or unused.
   const chatModel = createLlamaChatModel();
   registerChatModel(chatModel);
-  const aiSetting = await db.automation.findFirst({ where: { workspaceId: workspace.id, key: AI_KEY } });
-  if (!findModelFile()) {
-    log.info("no AI model downloaded (npm run ai:download)");
-  } else if (aiSetting?.enabled) {
-    // Switched on: load the model now (in the background) so the first customer's question isn't slow.
-    log.info("AI assistant is on, loading the model in the background");
-    void chatModel.warmUp?.().then(
-      () => log.info("AI model ready"),
-      (err) => log.error({ err }, "AI model failed to load; the numbered menu will be used"),
-    );
-  } else {
-    log.info("AI model file found; it loads only when the AI assistant is switched on");
-  }
-
-  // A model downloaded from the dashboard while the worker is running: load it as soon as it appears (only when the
-  // assistant is switched on, so nothing is loaded for nothing).
-  let modelLoadStarted = Boolean(findModelFile() && aiSetting?.enabled);
+  if (!findModelFile()) log.info("no AI model downloaded (use the download button on the Automations page, or npm run ai:download)");
+  else log.info("AI model file found; it is loaded as soon as the AI assistant is switched on");
+  // Loads the model when it is wanted (assistant on, file present): at start-up, or right after it was downloaded from
+  // the dashboard. The state is shown on the dashboard and customers are told while it loads.
+  let loadAttempts = 0;
+  let nextLoadAt = 0;
+  let loading = false;
+  let loaded = false;
+  const saveState = (state: string, error?: string) =>
+    db.setting.upsert({ where: { key: "ai_model_state" }, update: { value: JSON.stringify({ state, error, at: new Date().toISOString() }) }, create: { key: "ai_model_state", value: JSON.stringify({ state, error, at: new Date().toISOString() }) } }).catch(() => undefined);
+  void saveState("idle");
   void loop(async () => {
-    if (modelLoadStarted || !findModelFile()) return;
+    if (loaded || loading || loadAttempts >= 5 || Date.now() < nextLoadAt || !findModelFile()) return;
     const on = await db.automation.findFirst({ where: { workspaceId: workspace.id, key: AI_KEY } });
     if (!on?.enabled) return;
-    modelLoadStarted = true;
-    log.info("AI model found, loading it in the background");
-    void chatModel.warmUp?.().then(
-      () => log.info("AI model ready"),
-      (err) => {
-        modelLoadStarted = false;
-        log.error({ err }, "AI model failed to load; the numbered menu will be used");
-      },
-    );
-  }, 30_000);
+    loading = true;
+    setModelState("loading");
+    await saveState("loading");
+    log.info("loading the AI model");
+    try {
+      await chatModel.warmUp?.();
+      loaded = true;
+      setModelState("ready");
+      await saveState("ready");
+      log.info("AI model ready");
+    } catch (err) {
+      loadAttempts += 1;
+      // Tries again after a pause (longer each time), at most five times: a model that cannot load (not enough memory)
+      // must not be reloaded over and over, which only makes the machine worse.
+      nextLoadAt = Date.now() + Math.min(10, loadAttempts * 2) * 60_000;
+      setModelState("failed");
+      await saveState("failed", explainAssistantError(err));
+      log.error({ err }, "AI model failed to load; the numbered menu will be used");
+    } finally {
+      loading = false;
+    }
+  }, 5_000);
 
   // Already linked on this machine: resume silently. Otherwise wait for the dashboard button.
   if (hasLinkedSession()) {

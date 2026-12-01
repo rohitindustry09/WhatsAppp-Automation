@@ -14,6 +14,14 @@ export interface ChatModel {
 const SLOT = Symbol.for("whatsapp-automation.chat-model");
 type Holder = { [SLOT]?: ChatModel | null };
 
+// Whether the model is in memory yet. Loading a 2 GB file takes from a few seconds to several minutes depending on the
+// computer, and customers who write meanwhile are told so instead of being left to a timeout. With no state set (a test
+// double, or a model that was never asked to load) the model counts as ready.
+export type ModelState = "idle" | "loading" | "ready" | "failed";
+const STATE = Symbol.for("whatsapp-automation.model-state");
+export const setModelState = (state: ModelState): void => void ((globalThis as { [STATE]?: ModelState })[STATE] = state);
+export const getModelState = (): ModelState => (globalThis as { [STATE]?: ModelState })[STATE] ?? "ready";
+
 export function registerChatModel(model: ChatModel | null): void {
   (globalThis as Holder)[SLOT] = model;
 }

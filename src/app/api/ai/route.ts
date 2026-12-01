@@ -2,9 +2,20 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { NextResponse } from "next/server";
 import { getAssistantError } from "@/lib/assistant-status";
+import { db } from "@/lib/db";
 import { getFreshAfterMinutes, refreshAllChats, setFreshAfterMinutes } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
+
+/** What the worker says about loading the model: idle, loading, ready or failed (with the reason). */
+async function modelState(): Promise<{ state: string; error?: string } | null> {
+  const row = await db.setting.findUnique({ where: { key: "ai_model_state" } });
+  try {
+    return row ? (JSON.parse(row.value) as { state: string; error?: string }) : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Tells the dashboard whether the local AI model file is downloaded, and the last problem it had (if any). */
 export async function GET() {
@@ -17,6 +28,7 @@ export async function GET() {
     sizeMB: file ? Math.round(statSync(path.join(dir, file)).size / 1e6) : null,
     lastError: await getAssistantError(),
     freshAfterMinutes: await getFreshAfterMinutes(),
+    modelState: await modelState(),
   });
 }
 
