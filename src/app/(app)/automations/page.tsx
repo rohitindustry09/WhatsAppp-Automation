@@ -47,6 +47,27 @@ const TIMED: Record<string, { label: string; suffix: string; perUnit: number; mi
 
 const GREETING_VARIABLES = ["name", "store_name", "store_url"];
 
+interface ModelOption {
+  id: string;
+  label: string;
+  blurb: string;
+  file: string;
+  sizeMB: number;
+  downloaded: boolean;
+  active: boolean;
+}
+
+interface DownloadState {
+  phase: "idle" | "downloading" | "verifying" | "done" | "failed";
+  receivedBytes: number;
+  totalBytes: number;
+  file: string | null;
+  message: string;
+  modelFound: boolean;
+  activeFile: string | null;
+  models: ModelOption[];
+}
+
 const code = (v: string) => (
   <code key={v} className="mr-1.5 font-mono text-xs text-ink">{`{{${v}}}`}</code>
 );
@@ -57,7 +78,7 @@ export default function AutomationsPage() {
   // The model download button: while a download runs the status is read every second and a half.
   const [pressed, setPressed] = useState(false);
   const [dlPoll, setDlPoll] = useState(0);
-  const dl = useApi<{ phase: "idle" | "downloading" | "verifying" | "done" | "failed"; receivedBytes: number; totalBytes: number; message: string; modelFound: boolean }>("/api/ai/model", dlPoll);
+  const dl = useApi<DownloadState>("/api/ai/model", dlPoll);
   const dlPhase = dl.data?.phase ?? "idle";
   const dlRunning = dlPhase === "downloading" || dlPhase === "verifying";
   const wantPoll = dlRunning || (pressed && dlPhase === "idle") ? 1500 : 0;
@@ -67,6 +88,14 @@ export default function AutomationsPage() {
     setPressed(true);
     await sendJson(`/api/ai/model${check ? "?check=1" : ""}`, "POST");
     dl.reload();
+  }
+
+  /** Downloads a model that is not on disk yet, or switches to one that already is. */
+  async function pickModel(id: string) {
+    setPressed(true);
+    await sendJson("/api/ai/model", "POST", { model: id });
+    dl.reload();
+    model.reload();
   }
   const [freshHours, setFreshHours] = useState<string | null>(null);
   const [freshSaved, setFreshSaved] = useState(false);
@@ -188,27 +217,57 @@ export default function AutomationsPage() {
             </ul>
           </div>
         )}
-        {isAi && !modelReady && model.data && (
-          <div className="mt-3 rounded-xl p-3 text-sm" style={{ background: "var(--amber-soft)" }} role="status">
-            <p>
-              The AI model isn&apos;t downloaded yet (about 2.1 GB, once). Download it here, or run <code className="font-mono">npm run ai:download</code> in the project folder.
+        {isAi && dl.data?.models && (
+          <div className="mt-3 rounded-xl p-3 text-sm" style={{ background: "var(--lav-soft)" }}>
+            <p className="font-semibold text-ink">AI model</p>
+            <p className="mt-1 text-sub">
+              Pick the one that fits this computer&apos;s memory. Only the selected model is loaded; the others stay on disk unused. You can also run{" "}
+              <code className="font-mono">npm run ai:download</code> in the project folder.
             </p>
-            {dlRunning && dl.data ? (
+            <ul className="mt-2 space-y-2">
+              {dl.data.models.map((m) => (
+                <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium text-ink">{m.label}</span>{" "}
+                    <span className="text-xs text-sub">
+                      {m.blurb} · {m.sizeMB} MB
+                    </span>
+                  </span>
+                  {m.active ? (
+                    <span className="tag" data-tone="good">In use</span>
+                  ) : m.downloaded ? (
+                    <button type="button" className="btn btn-quiet" onClick={() => pickModel(m.id)}>
+                      Use this model
+                    </button>
+                  ) : (
+                    <button type="button" className="btn btn-quiet" disabled={dlRunning} onClick={() => pickModel(m.id)}>
+                      {dlRunning && dl.data?.file === m.file ? "Downloading…" : `Download ${m.sizeMB} MB`}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {dlRunning && dl.data && (
               <div className="mt-2">
                 <progress className="w-full" max={dl.data.totalBytes} value={dl.data.receivedBytes} aria-label="Model download progress" />
                 <p className="mt-1 text-xs">
-                  {dlPhase === "verifying" ? "Checking the file…" : `${Math.round((dl.data.receivedBytes / dl.data.totalBytes) * 100)}%  (${Math.round(dl.data.receivedBytes / 1e6)} of ${Math.round(dl.data.totalBytes / 1e6)} MB). You can leave this page; the download keeps going.`}
+                  {dlPhase === "verifying"
+                    ? "Checking the file…"
+                    : `${Math.round((dl.data.receivedBytes / dl.data.totalBytes) * 100)}%  (${Math.round(dl.data.receivedBytes / 1e6)} of ${Math.round(dl.data.totalBytes / 1e6)} MB). You can leave this page; the download keeps going.`}
                 </p>
               </div>
-            ) : (
-              <div className="mt-2 flex flex-wrap items-center gap-3">
-                <button className="btn btn-primary" onClick={() => startDownload()}>
-                  {dlPhase === "failed" ? "Try the download again" : "Download the AI model"}
-                </button>
-                {dlPhase === "failed" && <span role="alert">{dl.data?.message}</span>}
-              </div>
+            )}
+            {dlPhase === "failed" && dl.data?.message && (
+              <p className="mt-2" role="alert">
+                {dl.data.message}
+              </p>
             )}
           </div>
+        )}
+        {isAi && !dl.data?.modelFound && model.data && (
+          <p className="mt-3 rounded-xl p-3 text-sm" style={{ background: "var(--amber-soft)" }} role="status">
+            The AI model isn&apos;t downloaded yet. Pick one above (once), or run <code className="font-mono">npm run ai:download</code> in the project folder.
+          </p>
         )}
         {isAi && modelReady && dlPhase === "done" && (
           <p className="mt-3 rounded-xl p-3 text-sm" style={{ background: "var(--lav-soft)" }} role="status">

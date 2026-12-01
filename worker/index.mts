@@ -394,7 +394,7 @@ async function main() {
   // The local AI model loads on the first question, so this costs nothing while it is switched off or unused.
   const chatModel = createLlamaChatModel();
   registerChatModel(chatModel);
-  if (!findModelFile()) log.info("no AI model downloaded (use the download button on the Automations page, or npm run ai:download)");
+  if (!(await findModelFile())) log.info("no AI model downloaded (pick one on the Automations page, or npm run ai:download)");
   else log.info("AI model file found; it is loaded as soon as the AI assistant is switched on");
   // Loads the model when it is wanted (assistant on, file present): at start-up, or right after it was downloaded from
   // the dashboard. The state is shown on the dashboard and customers are told while it loads.
@@ -406,7 +406,7 @@ async function main() {
     db.setting.upsert({ where: { key: "ai_model_state" }, update: { value: JSON.stringify({ state, error, at: new Date().toISOString() }) }, create: { key: "ai_model_state", value: JSON.stringify({ state, error, at: new Date().toISOString() }) } }).catch(() => undefined);
   void saveState("idle");
   void loop(async () => {
-    if (loaded || loading || loadAttempts >= 5 || Date.now() < nextLoadAt || !findModelFile()) return;
+    if (loaded || loading || loadAttempts >= 5 || Date.now() < nextLoadAt || !(await findModelFile())) return;
     const on = await db.automation.findFirst({ where: { workspaceId: workspace.id, key: AI_KEY } });
     if (!on?.enabled) return;
     loading = true;

@@ -3,8 +3,8 @@
  * publishes for it. A file that does not match is deleted, never used. Used by the dashboard's download button and by
  * `npm run ai:download`, so both do exactly the same thing.
  *
- * Model:  Qwen2.5-3B-Instruct, Q4_K_M quantisation (open weights, Apache-2.0, about 2.1 GB).
- * Source: https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF (Qwen's official repository)
+ * Models: open-weight instruct models in GGUF Q4_K_M quantisation (Qwen's official repositories, plus
+ * ggml-org's Qwen3 mirror), picked in the dashboard. The file the dashboard selects is the one the worker loads.
  */
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync, statSync, statfsSync } from "node:fs";
@@ -20,14 +20,89 @@ export interface ModelSpec {
   dir: string;
 }
 
-const FILE = "qwen2.5-3b-instruct-q4_k_m.gguf";
-export const DEFAULT_MODEL: ModelSpec = {
-  file: FILE,
-  url: `https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/${FILE}`,
-  size: 2104932768,
-  sha256: "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d",
-  dir: path.join(process.cwd(), "worker", "models"),
-};
+/** A model the dashboard offers: the download spec plus what to show the shop owner. */
+export interface CatalogModel extends ModelSpec {
+  id: string;
+  label: string;
+  blurb: string;
+}
+
+const MODELS_DIR = path.join(process.cwd(), "worker", "models");
+
+export const MODELS: CatalogModel[] = [
+  {
+    id: "qwen2.5-0.5b",
+    label: "Qwen2.5 0.5B",
+    blurb: "Lightest (~0.5 GB, ~1 GB RAM in use). Fastest replies, weakest answers.",
+    file: "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    url: "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    size: 491400032,
+    sha256: "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+    dir: MODELS_DIR,
+  },
+  {
+    id: "qwen2.5-1.5b",
+    label: "Qwen2.5 1.5B",
+    blurb: "Balanced (~1.1 GB, ~1.5 GB RAM in use). Good answers for most shops.",
+    file: "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+    url: "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+    size: 1117320736,
+    sha256: "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+    dir: MODELS_DIR,
+  },
+  {
+    id: "qwen3-1.7b",
+    label: "Qwen3 1.7B",
+    blurb: "Newer (~1.3 GB). Thinks before answering, so replies are slower.",
+    file: "Qwen3-1.7B-Q4_K_M.gguf",
+    url: "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf",
+    size: 1282439264,
+    sha256: "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5",
+    dir: MODELS_DIR,
+  },
+  {
+    id: "qwen2.5-3b",
+    label: "Qwen2.5 3B",
+    blurb: "Strongest (~2.1 GB, ~3 GB RAM in use). Best answers, needs a roomy computer.",
+    file: "qwen2.5-3b-instruct-q4_k_m.gguf",
+    url: "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
+    size: 2104932768,
+    sha256: "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d",
+    dir: MODELS_DIR,
+  },
+];
+
+export const DEFAULT_MODEL: ModelSpec = MODELS[1];
+
+export const modelById = (id: string | null | undefined): CatalogModel | undefined => MODELS.find((m) => m.id === id);
+export const modelByFile = (file: string | null | undefined): CatalogModel | undefined => MODELS.find((m) => m.file === file);
+export const isModelDownloaded = (spec: ModelSpec): boolean => existsSync(path.join(spec.dir, spec.file));
+
+/**
+ * The Setting table, imported lazily: downloading a model must keep working without a database (the smoke test,
+ * `npm run ai:download` on a machine where the app was never set up). Without one there is simply no pick saved.
+ */
+async function settingsDb() {
+  try {
+    return (await import("./db")).db;
+  } catch {
+    return null;
+  }
+}
+
+/** The file name the dashboard picked (Setting "ai_model_file"); the worker loads this one. */
+export async function getActiveModelFile(): Promise<string | null> {
+  const db = await settingsDb();
+  if (!db) return null;
+  const row = await db.setting.findUnique({ where: { key: "ai_model_file" } }).catch(() => null);
+  return row?.value || null;
+}
+
+export async function setActiveModelFile(file: string): Promise<void> {
+  const db = await settingsDb();
+  if (!db) return;
+  await db.setting.upsert({ where: { key: "ai_model_file" }, update: { value: file }, create: { key: "ai_model_file", value: file } });
+}
 
 /** Room the file needs on disk, with a little to spare. */
 const SPARE_BYTES = 300_000_000;
@@ -37,6 +112,8 @@ export interface DownloadStatus {
   phase: DownloadPhase;
   receivedBytes: number;
   totalBytes: number;
+  /** The .gguf file being downloaded (when running) */
+  file: string | null;
   /** What went wrong (when failed) or what is happening */
   message: string;
 }
@@ -106,6 +183,9 @@ export async function downloadModel(spec: ModelSpec = DEFAULT_MODEL, onProgress?
       return { ok: false, error: "The downloaded file does not match the published checksum, so it was deleted. Try again." };
     }
     renameSync(partial, target);
+    // A model from the dashboard's list becomes the one the worker loads. Files downloaded by hand (tests, scripts)
+    // are left alone.
+    if (MODELS.some((m) => m.file === spec.file)) await setActiveModelFile(spec.file).catch(() => undefined);
     return { ok: true };
   } catch (err) {
     return { ok: false, error: `The download stopped (${err instanceof Error ? err.message : String(err)}). Try again to continue where it left off.` };
@@ -119,7 +199,7 @@ export async function downloadModel(spec: ModelSpec = DEFAULT_MODEL, onProgress?
 const SLOT = Symbol.for("whatsapp-automation.model-download");
 type Holder = { [SLOT]?: DownloadStatus };
 
-const current = (): DownloadStatus => ((globalThis as Holder)[SLOT] ??= { phase: "idle", receivedBytes: 0, totalBytes: DEFAULT_MODEL.size, message: "" });
+const current = (): DownloadStatus => ((globalThis as Holder)[SLOT] ??= { phase: "idle", receivedBytes: 0, totalBytes: DEFAULT_MODEL.size, file: null, message: "" });
 const update = (patch: Partial<DownloadStatus>): void => {
   (globalThis as Holder)[SLOT] = { ...current(), ...patch };
 };
@@ -130,7 +210,7 @@ export const getDownloadStatus = (): DownloadStatus => ({ ...current() });
 export function startModelDownload(spec: ModelSpec = DEFAULT_MODEL): DownloadStatus {
   const now = current();
   if (now.phase === "downloading" || now.phase === "verifying") return getDownloadStatus();
-  update({ phase: "downloading", receivedBytes: 0, totalBytes: spec.size, message: "Starting…" });
+  update({ phase: "downloading", receivedBytes: 0, totalBytes: spec.size, file: spec.file, message: "Starting…" });
   void downloadModel(spec, (phase, received) => update({ phase, receivedBytes: received, message: phase === "verifying" ? "Checking the file…" : "Downloading…" })).then((result) =>
     result.ok ? update({ phase: "done", receivedBytes: spec.size, message: "The model is ready." }) : update({ phase: "failed", message: result.error }),
   );

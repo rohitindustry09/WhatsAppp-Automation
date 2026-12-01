@@ -9,7 +9,7 @@ import { checkReply, isInjectionAttempt, needsPerson } from "../src/lib/ai-guard
 import { runAssistant, type AssistantTools, type OrderView, type ProductHit } from "../src/lib/assistant";
 import { searchWords } from "../src/lib/assistant-tools";
 
-if (!findModelFile()) {
+if (!(await findModelFile())) {
   console.error("No model found in worker/models. Run: npm run ai:download");
   process.exit(2);
 }

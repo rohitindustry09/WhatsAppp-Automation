@@ -3,6 +3,7 @@ import path from "node:path";
 import { NextResponse } from "next/server";
 import { getAssistantError } from "@/lib/assistant-status";
 import { db } from "@/lib/db";
+import { getActiveModelFile } from "@/lib/model-download";
 import { getFreshAfterMinutes, refreshAllChats, setFreshAfterMinutes } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +22,10 @@ async function modelState(): Promise<{ state: string; error?: string } | null> {
 export async function GET() {
   const dir = path.join(process.cwd(), "worker", "models");
   const files = existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith(".gguf")) : [];
-  const file = files.sort((a, b) => statSync(path.join(dir, b)).size - statSync(path.join(dir, a)).size)[0];
+  const largest = files.sort((a, b) => statSync(path.join(dir, b)).size - statSync(path.join(dir, a)).size)[0];
+  // The file the worker loads: the dashboard's pick when it is still on disk, else the largest .gguf.
+  const preferred = await getActiveModelFile();
+  const file = preferred && files.includes(preferred) ? preferred : largest;
   return NextResponse.json({
     modelFound: Boolean(file),
     file: file ?? null,

@@ -10,16 +10,26 @@
 import path from "node:path";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import type { ChatModel } from "../src/lib/ai-registry";
+import { getActiveModelFile } from "../src/lib/model-download";
 
 export const MODEL_DIR = path.join(process.cwd(), "worker", "models");
 
-/** The largest .gguf in worker/models (a bigger model understands more), or null when none has been downloaded. */
-export function findModelFile(): string | null {
+/**
+ * The .gguf the dashboard selected (Setting "ai_model_file"), or the largest .gguf in worker/models when nothing was
+ * picked (or the picked file is gone), or null when none has been downloaded.
+ */
+export async function findModelFile(): Promise<string | null> {
   if (!existsSync(MODEL_DIR)) return null;
   const files = readdirSync(MODEL_DIR)
     .filter((name) => name.endsWith(".gguf"))
     .map((name) => path.join(MODEL_DIR, name));
-  return files.sort((a, b) => statSync(b).size - statSync(a).size)[0] ?? null;
+  if (files.length === 0) return null;
+  const preferred = await getActiveModelFile().catch(() => null);
+  if (preferred) {
+    const chosen = path.join(MODEL_DIR, preferred);
+    if (files.includes(chosen)) return chosen;
+  }
+  return files.sort((a, b) => statSync(b).size - statSync(a).size)[0];
 }
 
 const CONTEXT_TOKENS = 4096;
@@ -39,7 +49,7 @@ export function createLlamaChatModel(): ChatModel {
   let queue: Promise<unknown> = Promise.resolve();
 
   async function load(): Promise<Tracks> {
-    const modelPath = findModelFile();
+    const modelPath = await findModelFile();
     if (!modelPath) throw new Error("AI model not downloaded (run: npm run ai:download)");
 
     const { getLlama } = await import("node-llama-cpp");

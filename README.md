@@ -58,13 +58,13 @@ They write test rows into the dev database; delete `dev.db` and run `npm run set
 
 ## AI assistant (local, open-source)
 
-The bot can talk to customers like a real assistant instead of a numbered menu. An open-source model (Qwen2.5-3B-Instruct, Apache-2.0, ~2 GB) runs **on this computer** inside the worker with node-llama-cpp. There is no API key and nothing is sent to an outside AI service.
+The bot can talk to customers like a real assistant instead of a numbered menu. An open-source model (Qwen2.5-1.5B-Instruct, Apache-2.0, ~1.1 GB) runs **on this computer** inside the worker with node-llama-cpp. There is no API key and nothing is sent to an outside AI service.
 
 ```bash
 npm run ai:download   # one-time: downloads worker/models/*.gguf (resumable) and verifies its SHA-256
 ```
 
-Then switch **Order messages → AI assistant** on and fill in your shipping, returns and contact details. Try it in **Test chat**. Needs about 3 GB of free RAM; a reply takes a few seconds to ~20 s on a CPU. If several `.gguf` files exist, the largest is used.
+Then switch **Order messages → AI assistant** on and fill in your shipping, returns and contact details. Try it in **Test chat**. Needs about 2 GB of free RAM; a reply takes a few seconds on a CPU. If several `.gguf` files exist, the largest is used.
 
 How it works: plain code looks up the facts (products matching the message; the chatting customer's own orders), the model writes the reply in the customer's language, and a checker approves it before it is sent.
 
@@ -72,7 +72,7 @@ How it works: plain code looks up the facts (products matching the message; the 
 - **Risky topics skip the model.** Refunds, cancellations, complaints, damage, payment and OTP/password talk go straight to a person, as do prompt-injection attempts.
 - **Every reply is checked.** Unknown links, phone numbers, emails, prices/numbers not in the facts, and promises of refunds or discounts are blocked. The model gets one rewrite, then a person takes over.
 - **Fallback.** Model missing, out of memory, too slow, over the hourly limit or too many people waiting: the numbered menu answers instead, and the dashboard shows why.
-- **Honest limit:** a 3B model is far weaker than hosted models. It is good at FAQs, products and order status, weaker on long, vague or Hinglish-heavy questions; unsure cases are handed to your team.
+- **Honest limit:** a 1.5B model is far weaker than hosted models. It is good at FAQs, products and order status, weaker on long, vague or Hinglish-heavy questions; unsure cases are handed to your team.
 - Tested with a stand-in model: `DATABASE_URL=file:./smoke-assistant.db npx tsx scripts/smoke-assistant.mts` (throwaway database only).
 
 ## Know before you deploy
