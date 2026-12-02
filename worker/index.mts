@@ -418,6 +418,8 @@ async function main() {
   let nextLoadAt = 0;
   let loading = false;
   let loaded = false;
+  // Which .gguf is in memory, so a different pick on the dashboard is noticed and swapped automatically.
+  let loadedModelFile: string | null = null;
   const saveState = (state: string, error?: string, file?: string) =>
     db.setting.upsert({ where: { key: "ai_model_state" }, update: { value: JSON.stringify({ state, error, file, at: new Date().toISOString() }) }, create: { key: "ai_model_state", value: JSON.stringify({ state, error, file, at: new Date().toISOString() }) } }).catch(() => undefined);
   void saveState("idle");
@@ -429,12 +431,20 @@ async function main() {
     loading = false;
     loadAttempts = 0;
     nextLoadAt = 0;
+    loadedModelFile = null;
     setModelState("idle");
     await saveState("idle");
     log.info("AI model unloaded; it loads again within a few seconds if the assistant is on");
   };
   void loop(async () => {
-    if (loaded || loading || loadAttempts >= 5 || Date.now() < nextLoadAt || !(await findModelFile())) return;
+    const wanted = await findModelFile().catch(() => null);
+    // A different model was picked on the dashboard while one is in memory: free it, and the load below picks the new file.
+    if (loaded && wanted && loadedModelFile && path.basename(wanted) !== loadedModelFile) {
+      log.info({ from: loadedModelFile, to: path.basename(wanted) }, "AI model changed on the dashboard; switching");
+      await requestModelReload?.();
+      return;
+    }
+    if (loaded || loading || loadAttempts >= 5 || Date.now() < nextLoadAt || !wanted) return;
     const on = await db.automation.findFirst({ where: { workspaceId: workspace.id, key: AI_KEY } });
     if (!on?.enabled) return;
     loading = true;
@@ -444,10 +454,10 @@ async function main() {
     try {
       await chatModel.warmUp?.();
       loaded = true;
+      loadedModelFile = path.basename(wanted);
       setModelState("ready");
-      const loadedFile = path.basename((await findModelFile()) ?? "");
-      await saveState("ready", undefined, loadedFile);
-      log.info({ model: loadedFile }, "AI model ready");
+      await saveState("ready", undefined, loadedModelFile);
+      log.info({ model: loadedModelFile }, "AI model ready");
     } catch (err) {
       loadAttempts += 1;
       // Tries again after a pause (longer each time), at most five times: a model that cannot load (not enough memory)

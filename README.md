@@ -6,7 +6,7 @@ WhatsApp-first order desk for Shopify: QR-linked WhatsApp, live inbox, automatic
 
 ```bash
 npm run setup     # creates .env with generated secrets + the SQLite database
-npm run dev       # dashboard on http://localhost:3000 AND the WhatsApp worker
+npm run dev       # dashboard on http://localhost:3001 AND the WhatsApp worker
 ```
 
 `npm run dev` starts both. The worker stays idle and does not touch WhatsApp until you click **Show QR code** on the Connections page. Once a phone is linked, the worker resumes that session automatically on every restart. (`npm run dev:web` starts the dashboard alone.)
@@ -15,7 +15,7 @@ Your dashboard password is `ADMIN_PASSWORD` in `.env`.
 
 1. Open **Connections**, click **Show QR code**, then scan it from WhatsApp → Linked devices. **Cancel** aborts, **Disconnect** unlinks.
 2. Paste your Shopify store domain and Admin API token (custom app), then press **Import everything**. It saves every active product and every order in the local database, so replies are instant and never wait on Shopify. It runs in the background with live progress (you can leave the page), and **Sync recent changes** later fetches only what changed. The token needs `read_products`, `read_orders` and `read_all_orders` (without the last one Shopify only returns orders from the past 60 days, and the page warns you). The dashboard is read-only for orders and products: nothing there confirms, cancels or edits them.
-3. In Shopify → Settings → Notifications → Webhooks add `orders/create`, `orders/updated`, `orders/cancelled`, `fulfillments/create` pointing at `https://YOUR-APP/api/webhooks/shopify`, and put the signing secret in `SHOPIFY_WEBHOOK_SECRET`. Locally, expose port 3000 with a tunnel (e.g. cloudflared or ngrok).
+3. In Shopify → Settings → Notifications → Webhooks add `orders/create`, `orders/updated`, `orders/cancelled`, `fulfillments/create` pointing at `https://YOUR-APP/api/webhooks/shopify`, and put the signing secret in `SHOPIFY_WEBHOOK_SECRET`. Locally, expose port 3001 with a tunnel (e.g. cloudflared or ngrok).
 
 ## Layout
 

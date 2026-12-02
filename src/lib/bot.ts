@@ -669,7 +669,8 @@ async function tryAssistant({ contact, conversation, send }: Ctx, text: string):
     cancelled = true; // nobody is waiting any more: a queued or rewriting model call is dropped
     console.warn(`[assistant] unavailable, using the menu instead: ${err instanceof Error ? err.message : "unknown error"}`);
     // Say why on the dashboard too (model missing, out of memory, too slow), so nobody has to read the server log.
-    await recordAssistantError(err);
+    // A swap or timeout cancels the answer in flight: expected, not a problem to report.
+    if (!/cancelled|disposed/i.test(err instanceof Error ? err.message : "")) await recordAssistantError(err);
     await recordTurn(conversation.id, message, "menu");
     assistantErrorShowing = true;
     // No model at all: the numbered menu is the answer. A model that was too slow or hit a problem on THIS message:
