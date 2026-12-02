@@ -13,6 +13,7 @@ import {
   setActiveModelFile,
   startModelDownload,
 } from "@/lib/model-download";
+import { clearAssistantError } from "@/lib/assistant-status";
 
 export const dynamic = "force-dynamic";
 
@@ -89,5 +90,7 @@ export async function DELETE(request: Request) {
   if (existsSync(target)) rmSync(target);
   // If it was the pick, forget the pick: the worker falls back to the largest remaining file, or unloads.
   if ((await getActiveModelFile()) === spec.file) await clearActiveModelFile();
+  // No model left at all: whatever problem the dashboard was showing is stale — there is nothing to fail any more.
+  if (ggufFiles().length === 0) await clearAssistantError();
   return NextResponse.json({ ...(await modelList()), deleted: spec.file });
 }

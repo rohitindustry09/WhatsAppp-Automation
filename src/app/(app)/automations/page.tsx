@@ -79,6 +79,13 @@ export default function AutomationsPage() {
   const [pressed, setPressed] = useState(false);
   const [dlPoll, setDlPoll] = useState(0);
   const dl = useApi<DownloadState>("/api/ai/model", dlPoll);
+  // Where the assistant runs: this computer (local .gguf) or OpenRouter (cloud, free models).
+  const prov = useApi<{ provider: "local" | "openrouter"; hasKey: boolean; model: string | null; freeModels: { id: string; name: string; context: number }[] }>("/api/ai/provider");
+  const provider = prov.data?.provider ?? "local";
+  const [orKey, setOrKey] = useState("");
+  const [orModel, setOrModel] = useState("");
+  const [orSaved, setOrSaved] = useState("");
+  const [providerBusy, setProviderBusy] = useState(false);
   const dlPhase = dl.data?.phase ?? "idle";
   const dlRunning = dlPhase === "downloading" || dlPhase === "verifying";
   const wantPoll = dlRunning || (pressed && dlPhase === "idle") ? 1500 : 0;
@@ -120,6 +127,21 @@ export default function AutomationsPage() {
     await sendJson(`/api/ai/model?model=${encodeURIComponent(m.id)}`, "DELETE");
     dl.reload();
     model.reload();
+  }
+
+  async function setProvider(p: "local" | "openrouter") {
+    setProviderBusy(true);
+    await sendJson("/api/ai/provider", "POST", { provider: p });
+    prov.reload();
+    model.reload();
+    setProviderBusy(false);
+  }
+
+  async function saveOpenRouter() {
+    await sendJson("/api/ai/provider", "POST", { apiKey: orKey, model: orModel || prov.data?.model || "" });
+    setOrKey("");
+    setOrSaved("saved");
+    prov.reload();
   }
   const [freshHours, setFreshHours] = useState<string | null>(null);
   const [freshSaved, setFreshSaved] = useState(false);
@@ -188,15 +210,21 @@ export default function AutomationsPage() {
                   COD only
                 </span>
               )}
-              {isAi && (
+              {isAi && provider === "openrouter" && (
+                <span className="tag" data-tone={prov.data?.hasKey && prov.data?.model ? "good" : "warn"}>
+                  OpenRouter{prov.data?.model ? ` · ${prov.data.model}` : " · setup needed"}
+                </span>
+              )}
+              {isAi && provider === "local" && (
                 <span className="tag" data-tone={modelReady ? "good" : "warn"}>
                   {modelReady ? `local model · ${model.data?.file ?? ""} (${model.data?.sizeMB} MB)` : "model not downloaded"}
                 </span>
               )}
-              {isAi && modelReady && model.data?.modelState?.state === "loading" && <span className="tag" data-tone="info">loading into memory…</span>}
-              {isAi && modelReady && model.data?.modelState?.state === "ready" && <span className="tag" data-tone="good">ready</span>}
-              {isAi && modelReady && model.data?.modelState?.state === "failed" && <span className="tag" data-tone="bad">could not load</span>}
+              {isAi && provider === "local" && modelReady && model.data?.modelState?.state === "loading" && <span className="tag" data-tone="info">loading into memory…</span>}
+              {isAi && provider === "local" && modelReady && model.data?.modelState?.state === "ready" && <span className="tag" data-tone="good">ready</span>}
+              {isAi && provider === "local" && modelReady && model.data?.modelState?.state === "failed" && <span className="tag" data-tone="bad">could not load</span>}
               {isAi &&
+                provider === "local" &&
                 modelReady &&
                 model.data?.modelState?.state === "ready" &&
                 model.data.modelState.file &&
@@ -204,7 +232,7 @@ export default function AutomationsPage() {
                 model.data.modelState.file !== model.data.file && (
                   <span className="tag" data-tone="warn">restart worker to use {model.data.file}</span>
                 )}
-              {isAi && modelReady && (
+              {isAi && provider === "local" && modelReady && (
                 <button className="btn btn-quiet" disabled={dlRunning} onClick={() => startDownload(true)}>
                   {dlRunning ? (dlPhase === "verifying" ? "Checking the file…" : "Downloading…") : "Check / repair the model file"}
                 </button>
@@ -240,8 +268,10 @@ export default function AutomationsPage() {
             </p>
             <ul className="list-disc space-y-1 pl-5">
               <li>
-                <strong className="text-ink">Privacy:</strong> the model runs on this computer, so nothing is sent to any outside AI service. It never gets
-                phone numbers, other customers, or your Shopify token.
+                <strong className="text-ink">Privacy:</strong>{" "}
+                {provider === "openrouter"
+                  ? "answers come from OpenRouter, a hosted AI service — messages leave this computer (still no phone numbers, other customers, or your Shopify token)."
+                  : "the model runs on this computer, so nothing is sent to any outside AI service. It never gets phone numbers, other customers, or your Shopify token."}
               </li>
               <li>Refunds, cancellations, complaints and payment problems always go to a person, and the assistant can hand over to your team whenever it is not sure.</li>
               <li>Every reply is checked before it is sent: an unknown link, phone number, price or a promise of a discount is blocked, the assistant gets one chance to fix it, then a person takes over.</li>
@@ -249,7 +279,53 @@ export default function AutomationsPage() {
             </ul>
           </div>
         )}
-        {isAi && dl.data?.models && (
+        {isAi && prov.data && (
+          <div className="mt-3 rounded-xl p-3 text-sm" style={{ background: "var(--lav-soft)" }}>
+            <p className="font-semibold text-ink">Where the AI runs</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" className={provider === "local" ? "btn btn-primary" : "btn btn-quiet"} disabled={providerBusy} onClick={() => setProvider("local")}>
+                This computer · free &amp; private
+              </button>
+              <button type="button" className={provider === "openrouter" ? "btn btn-primary" : "btn btn-quiet"} disabled={providerBusy} onClick={() => setProvider("openrouter")}>
+                OpenRouter · cloud, free models
+              </button>
+            </div>
+            {provider === "openrouter" && (
+              <div className="mt-3 space-y-2">
+                <p className="text-xs text-sub">
+                  Answers come from OpenRouter&apos;s free models — fast, and this computer needs no memory for them. Your messages do leave this computer (still no phone
+                  numbers, other customers, or your Shopify token). Get a free key at openrouter.ai/keys.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    className="input w-64"
+                    type="password"
+                    placeholder={prov.data.hasKey ? "API key saved — paste a new one to replace" : "OpenRouter API key (sk-or-…)"}
+                    value={orKey}
+                    onChange={(e) => setOrKey(e.target.value)}
+                    autoComplete="off"
+                    aria-label="OpenRouter API key"
+                  />
+                  <select className="input w-80" value={orModel || prov.data.model || ""} onChange={(e) => setOrModel(e.target.value)} aria-label="OpenRouter model">
+                    <option value="">Pick a free model…</option>
+                    {prov.data.freeModels.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} ({Math.round(m.context / 1000)}k)
+                      </option>
+                    ))}
+                  </select>
+                  <button type="button" className="btn btn-primary" onClick={saveOpenRouter}>
+                    Save
+                  </button>
+                  {orSaved && <span className="tag" data-tone="good">{orSaved}</span>}
+                </div>
+                {!prov.data.hasKey && <p className="text-xs" style={{ color: "#b45309" }}>An API key is needed before OpenRouter can answer.</p>}
+                {prov.data.hasKey && !prov.data.model && <p className="text-xs" style={{ color: "#b45309" }}>Pick a model above and save.</p>}
+              </div>
+            )}
+          </div>
+        )}
+        {isAi && provider === "local" && dl.data?.models && (
           <div className="mt-3 rounded-xl p-3 text-sm" style={{ background: "var(--lav-soft)" }}>
             <p className="font-semibold text-ink">AI model</p>
             <p className="mt-1 text-sub">
@@ -321,12 +397,12 @@ export default function AutomationsPage() {
             })()}
           </div>
         )}
-        {isAi && !dl.data?.modelFound && model.data && (
+        {isAi && provider === "local" && !dl.data?.modelFound && model.data && (
           <p className="mt-3 rounded-xl p-3 text-sm" style={{ background: "var(--amber-soft)" }} role="status">
             The AI model isn&apos;t downloaded yet. Pick one above (once), or run <code className="font-mono">npm run ai:download</code> in the project folder.
           </p>
         )}
-        {isAi && modelReady && dlPhase === "done" && (
+        {isAi && provider === "local" && modelReady && dlPhase === "done" && (
           <p className="mt-3 rounded-xl p-3 text-sm" style={{ background: "var(--lav-soft)" }} role="status">
             The model is downloaded. It loads in the background within a minute, and the assistant starts answering with it.
           </p>

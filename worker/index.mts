@@ -35,8 +35,9 @@ import { getConversation } from "../src/lib/outbox";
 import { fromJid, normalizePhone, toJid } from "../src/lib/phone";
 import { getWorkspace } from "../src/lib/workspace";
 import { nextRealOutboxMessage, processPendingTestMessages, releaseDueTestReplies } from "../src/lib/test-chat";
-import { registerChatModel, setModelState } from "../src/lib/ai-registry";
-import { explainAssistantError } from "../src/lib/assistant-status";
+import { registerChatModel, setModelState, getModelState, type ChatModel } from "../src/lib/ai-registry";
+import { createOpenRouterChatModel, getAiProvider } from "../src/lib/openrouter";
+import { explainAssistantError, clearAssistantError } from "../src/lib/assistant-status";
 import { AI_KEY } from "../src/lib/automation-defaults";
 import { createLlamaChatModel, findModelFile } from "./ai-llama.mjs";
 
@@ -409,7 +410,15 @@ async function main() {
   await heartbeat();
 
   // The local AI model loads on the first question, so this costs nothing while it is switched off or unused.
-  const chatModel = createLlamaChatModel();
+  const localModel = createLlamaChatModel();
+  const remoteModel = createOpenRouterChatModel();
+  // One model for the bot: each call goes to the provider picked on the dashboard. The local file only loads when the
+  // provider is "local" (the load loop below); OpenRouter needs nothing in memory.
+  const chatModel: ChatModel = {
+    complete: async (input) => ((await getAiProvider()) === "openrouter" ? remoteModel : localModel).complete(input),
+    warmUp: () => localModel.warmUp?.() ?? Promise.resolve(),
+    unload: () => localModel.unload?.() ?? Promise.resolve(),
+  };
   registerChatModel(chatModel);
   if (!(await findModelFile())) log.info("no AI model downloaded (pick one on the Automations page, or npm run ai:download)");
   else log.info("AI model file found; it is loaded as soon as the AI assistant is switched on");
@@ -435,9 +444,21 @@ async function main() {
     loadedModelFile = null;
     setModelState("idle");
     await saveState("idle");
+    // Whatever problem was showing is stale now: the model is being fetched fresh.
+    await clearAssistantError();
     log.info("AI model unloaded; it loads again within a few seconds if the assistant is on");
   };
   void loop(async () => {
+    const provider = await getAiProvider();
+    if (provider === "openrouter") {
+      // Cloud model: nothing to load into memory. If a local model is still loaded, free it.
+      if (loaded) await requestModelReload?.();
+      if (getModelState() !== "ready") {
+        setModelState("ready");
+        await saveState("ready", undefined, "OpenRouter");
+      }
+      return;
+    }
     const wanted = await findModelFile().catch(() => null);
     // A different model was picked on the dashboard while one is in memory — or the last file was deleted: free the
     // loaded one, and the load below picks the new file (or stays unloaded when none is left).
@@ -446,7 +467,12 @@ async function main() {
       await requestModelReload?.();
       return;
     }
-    if (loaded || loading || loadAttempts >= 5 || Date.now() < nextLoadAt || !wanted) return;
+    if (!wanted) {
+      // No model on disk: any recorded problem is stale — nothing is running that could fail.
+      await clearAssistantError();
+      return;
+    }
+    if (loaded || loading || loadAttempts >= 5 || Date.now() < nextLoadAt) return;
     const on = await db.automation.findFirst({ where: { workspaceId: workspace.id, key: AI_KEY } });
     if (!on?.enabled) return;
     loading = true;
