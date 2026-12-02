@@ -1,9 +1,10 @@
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { NextResponse } from "next/server";
 import {
   DEFAULT_MODEL,
   MODELS,
+  clearActiveModelFile,
   getActiveModelFile,
   getDownloadStatus,
   isModelDownloaded,
@@ -73,4 +74,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ ...getDownloadStatus(), ...(await modelList()), activated: true });
   }
   return NextResponse.json({ ...startModelDownload(spec), ...(await modelList()) });
+}
+
+/** `DELETE /api/ai/model?model=<id>` removes a downloaded .gguf to free disk space. */
+export async function DELETE(request: Request) {
+  const spec = modelById(new URL(request.url).searchParams.get("model"));
+  if (!spec) return NextResponse.json({ error: "Unknown model" }, { status: 400 });
+
+  const status = getDownloadStatus();
+  if ((status.phase === "downloading" || status.phase === "verifying") && status.file === spec.file) {
+    return NextResponse.json({ error: "That model is downloading right now" }, { status: 409 });
+  }
+  const target = path.join(spec.dir, spec.file);
+  if (existsSync(target)) rmSync(target);
+  // If it was the pick, forget the pick: the worker falls back to the largest remaining file, or unloads.
+  if ((await getActiveModelFile()) === spec.file) await clearActiveModelFile();
+  return NextResponse.json({ ...(await modelList()), deleted: spec.file });
 }

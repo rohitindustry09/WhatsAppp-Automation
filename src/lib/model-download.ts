@@ -104,6 +104,13 @@ export async function setActiveModelFile(file: string): Promise<void> {
   await db.setting.upsert({ where: { key: "ai_model_file" }, update: { value: file }, create: { key: "ai_model_file", value: file } });
 }
 
+/** Forgets the pick (the deleted file is gone): the worker falls back to the largest remaining .gguf, or none. */
+export async function clearActiveModelFile(): Promise<void> {
+  const db = await settingsDb();
+  if (!db) return;
+  await db.setting.deleteMany({ where: { key: "ai_model_file" } }).catch(() => undefined);
+}
+
 /** Room the file needs on disk, with a little to spare. */
 const SPARE_BYTES = 300_000_000;
 

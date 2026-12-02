@@ -323,11 +323,12 @@ async function handleCommands() {
     await requestModelReload?.();
   }
 
-  // The dashboard's "restart" fix button: exit cleanly and let `npm run dev` / `npm start` (concurrently) start a
-  // fresh worker. The linked WhatsApp session resumes by itself; queued messages wait in the outbox.
+  // The dashboard's "restart" fix button: exit so `npm run dev` / `npm start` (concurrently) starts a fresh worker.
+  // The exit code must be non-zero: concurrently only restarts a process that failed, a clean exit stays stopped.
+  // The linked WhatsApp session resumes by itself; queued messages wait in the outbox.
   if (account.command === "RESTART") {
     log.info("restart requested from the dashboard");
-    process.exit(0);
+    process.exit(1);
   }
 }
 
@@ -438,9 +439,10 @@ async function main() {
   };
   void loop(async () => {
     const wanted = await findModelFile().catch(() => null);
-    // A different model was picked on the dashboard while one is in memory: free it, and the load below picks the new file.
-    if (loaded && wanted && loadedModelFile && path.basename(wanted) !== loadedModelFile) {
-      log.info({ from: loadedModelFile, to: path.basename(wanted) }, "AI model changed on the dashboard; switching");
+    // A different model was picked on the dashboard while one is in memory — or the last file was deleted: free the
+    // loaded one, and the load below picks the new file (or stays unloaded when none is left).
+    if (loaded && loadedModelFile && (!wanted || path.basename(wanted) !== loadedModelFile)) {
+      log.info({ from: loadedModelFile, to: wanted ? path.basename(wanted) : "none" }, "AI model changed on the dashboard; switching");
       await requestModelReload?.();
       return;
     }

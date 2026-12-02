@@ -113,6 +113,14 @@ export default function AutomationsPage() {
     setRestartNote(res.ok ? "Reloading the model… ready in a few seconds." : "The worker isn't running — start it again with npm run dev.");
     setTimeout(() => model.reload(), 8000);
   }
+
+  /** Removes a downloaded model file to free disk space; the worker switches or unloads by itself. */
+  async function deleteModel(m: ModelOption) {
+    if (!window.confirm(`Delete ${m.label} (${m.sizeMB} MB) from this computer? You can download it again any time.`)) return;
+    await sendJson(`/api/ai/model?model=${encodeURIComponent(m.id)}`, "DELETE");
+    dl.reload();
+    model.reload();
+  }
   const [freshHours, setFreshHours] = useState<string | null>(null);
   const [freshSaved, setFreshSaved] = useState(false);
   const [refreshedNote, setRefreshedNote] = useState("");
@@ -257,17 +265,24 @@ export default function AutomationsPage() {
                       {m.blurb} · {m.sizeMB} MB
                     </span>
                   </span>
-                  {m.active ? (
-                    <span className="tag" data-tone="good">In use</span>
-                  ) : m.downloaded ? (
-                    <button type="button" className="btn btn-quiet" onClick={() => pickModel(m.id)}>
-                      Use this model
-                    </button>
-                  ) : (
-                    <button type="button" className="btn btn-quiet" disabled={dlRunning} onClick={() => pickModel(m.id)}>
-                      {dlRunning && dl.data?.file === m.file ? "Downloading…" : `Download ${m.sizeMB} MB`}
-                    </button>
-                  )}
+                  <span className="ml-auto flex items-center gap-2">
+                    {m.active ? (
+                      <span className="tag" data-tone="good">In use</span>
+                    ) : m.downloaded ? (
+                      <button type="button" className="btn btn-quiet" onClick={() => pickModel(m.id)}>
+                        Use this model
+                      </button>
+                    ) : (
+                      <button type="button" className="btn btn-quiet" disabled={dlRunning} onClick={() => pickModel(m.id)}>
+                        {dlRunning && dl.data?.file === m.file ? "Downloading…" : `Download ${m.sizeMB} MB`}
+                      </button>
+                    )}
+                    {m.downloaded && (
+                      <button type="button" className="btn btn-quiet" onClick={() => deleteModel(m)} aria-label={`Delete ${m.label}`}>
+                        Delete
+                      </button>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
