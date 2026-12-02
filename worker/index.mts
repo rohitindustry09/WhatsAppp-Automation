@@ -313,6 +313,13 @@ async function handleCommands() {
       sock.end(undefined);
     }
   }
+
+  // The dashboard's "restart" fix button: exit cleanly and let `npm run dev` / `npm start` (concurrently) start a
+  // fresh worker. The linked WhatsApp session resumes by itself; queued messages wait in the outbox.
+  if (account.command === "RESTART") {
+    log.info("restart requested from the dashboard");
+    process.exit(0);
+  }
 }
 
 async function heartbeat() {
@@ -402,8 +409,8 @@ async function main() {
   let nextLoadAt = 0;
   let loading = false;
   let loaded = false;
-  const saveState = (state: string, error?: string) =>
-    db.setting.upsert({ where: { key: "ai_model_state" }, update: { value: JSON.stringify({ state, error, at: new Date().toISOString() }) }, create: { key: "ai_model_state", value: JSON.stringify({ state, error, at: new Date().toISOString() }) } }).catch(() => undefined);
+  const saveState = (state: string, error?: string, file?: string) =>
+    db.setting.upsert({ where: { key: "ai_model_state" }, update: { value: JSON.stringify({ state, error, file, at: new Date().toISOString() }) }, create: { key: "ai_model_state", value: JSON.stringify({ state, error, file, at: new Date().toISOString() }) } }).catch(() => undefined);
   void saveState("idle");
   void loop(async () => {
     if (loaded || loading || loadAttempts >= 5 || Date.now() < nextLoadAt || !(await findModelFile())) return;
@@ -417,8 +424,9 @@ async function main() {
       await chatModel.warmUp?.();
       loaded = true;
       setModelState("ready");
-      await saveState("ready");
-      log.info("AI model ready");
+      const loadedFile = path.basename((await findModelFile()) ?? "");
+      await saveState("ready", undefined, loadedFile);
+      log.info({ model: loadedFile }, "AI model ready");
     } catch (err) {
       loadAttempts += 1;
       // Tries again after a pause (longer each time), at most five times: a model that cannot load (not enough memory)

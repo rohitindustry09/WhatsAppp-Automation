@@ -8,7 +8,7 @@ export function explainAssistantError(err: unknown): string {
 
   if (/not downloaded/i.test(raw)) return "The AI model isn't downloaded yet, so the numbered menu is being used. Run npm run ai:download in the project folder, then restart.";
   if (/memory|alloc|enomem|out of/i.test(raw)) return "There isn't enough free memory to run the AI model, so the numbered menu is being used. Close other programs and restart the app.";
-  if (/timed? ?out/i.test(raw)) return "The AI model took too long to answer, so the numbered menu was used. A busy or slow computer can cause this.";
+  if (/timed? ?out/i.test(raw)) return "The AI model took too long to answer, so the numbered menu was used. A busy or slow computer can cause this — try a smaller model (0.5B or 1.5B) in Order messages, or close other programs.";
   return `The AI model had a problem (${raw.slice(0, 160)}), so the numbered menu was used.`;
 }
 

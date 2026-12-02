@@ -9,10 +9,10 @@ import { getFreshAfterMinutes, refreshAllChats, setFreshAfterMinutes } from "@/l
 export const dynamic = "force-dynamic";
 
 /** What the worker says about loading the model: idle, loading, ready or failed (with the reason). */
-async function modelState(): Promise<{ state: string; error?: string } | null> {
+async function modelState(): Promise<{ state: string; error?: string; file?: string } | null> {
   const row = await db.setting.findUnique({ where: { key: "ai_model_state" } });
   try {
-    return row ? (JSON.parse(row.value) as { state: string; error?: string }) : null;
+    return row ? (JSON.parse(row.value) as { state: string; error?: string; file?: string }) : null;
   } catch {
     return null;
   }

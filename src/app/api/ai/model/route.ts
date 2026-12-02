@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 const dir = DEFAULT_MODEL.dir;
 const ggufFiles = (): string[] => (existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith(".gguf")) : []);
 
-/** The file the worker will load: the dashboard's pick when it is still on disk, else the largest .gguf. */
+/** The file name the worker will load: the dashboard's pick when it is still on disk, else the largest .gguf. */
 async function effectiveModelFile(): Promise<string | null> {
   const files = ggufFiles();
   if (files.length === 0) return null;
@@ -29,10 +29,10 @@ async function effectiveModelFile(): Promise<string | null> {
 
 /** The catalog with per-model state, so the dashboard can offer Download / Use buttons. */
 async function modelList() {
-  const active = await effectiveModelFile();
+  const active = await effectiveModelFile(); // a bare file name
   return {
     modelFound: active !== null,
-    activeFile: active ? path.basename(active) : null,
+    activeFile: active,
     models: MODELS.map((m) => ({
       id: m.id,
       label: m.label,
@@ -40,7 +40,7 @@ async function modelList() {
       file: m.file,
       sizeMB: Math.round(m.size / 1e6),
       downloaded: isModelDownloaded(m),
-      active: active === path.join(dir, m.file),
+      active: active === m.file,
     })),
   };
 }
@@ -61,7 +61,7 @@ export async function POST(request: Request) {
   const wanted = modelById(body.model ?? url.searchParams.get("model"));
 
   const activeFile = await effectiveModelFile();
-  const spec = wanted ?? (activeFile ? modelByFile(path.basename(activeFile)) : undefined) ?? DEFAULT_MODEL;
+  const spec = wanted ?? (activeFile ? modelByFile(activeFile) : undefined) ?? DEFAULT_MODEL;
 
   if (!wanted && !check && isModelDownloaded(spec)) {
     // The old "Download the AI model" button pressed while a model exists: nothing to do.

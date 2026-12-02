@@ -74,7 +74,7 @@ const code = (v: string) => (
 
 export default function AutomationsPage() {
   const { data, reload } = useApi<{ automations: AutomationRow[] }>("/api/automations");
-  const model = useApi<{ modelFound: boolean; file: string | null; sizeMB: number | null; lastError: { message: string; at: string } | null; freshAfterMinutes: number; modelState: { state: string; error?: string } | null }>("/api/ai", 10000);
+  const model = useApi<{ modelFound: boolean; file: string | null; sizeMB: number | null; lastError: { message: string; at: string } | null; freshAfterMinutes: number; modelState: { state: string; error?: string; file?: string } | null }>("/api/ai", 10000);
   // The model download button: while a download runs the status is read every second and a half.
   const [pressed, setPressed] = useState(false);
   const [dlPoll, setDlPoll] = useState(0);
@@ -96,6 +96,15 @@ export default function AutomationsPage() {
     await sendJson("/api/ai/model", "POST", { model: id });
     dl.reload();
     model.reload();
+  }
+
+  const [restartNote, setRestartNote] = useState("");
+  /** Asks the worker to exit; `npm run dev` / `npm start` starts it again within seconds (fresh model, clean state). */
+  async function restartWorker() {
+    const res = await sendJson("/api/whatsapp", "POST", { command: "RESTART" });
+    setRestartNote(res.ok ? "Restarting… back in a few seconds." : "The worker isn't running — start it again with npm run dev.");
+    setTimeout(() => model.reload(), 8000);
+    setTimeout(() => dl.reload(), 8000);
   }
   const [freshHours, setFreshHours] = useState<string | null>(null);
   const [freshSaved, setFreshSaved] = useState(false);
@@ -172,6 +181,14 @@ export default function AutomationsPage() {
               {isAi && modelReady && model.data?.modelState?.state === "loading" && <span className="tag" data-tone="info">loading into memory…</span>}
               {isAi && modelReady && model.data?.modelState?.state === "ready" && <span className="tag" data-tone="good">ready</span>}
               {isAi && modelReady && model.data?.modelState?.state === "failed" && <span className="tag" data-tone="bad">could not load</span>}
+              {isAi &&
+                modelReady &&
+                model.data?.modelState?.state === "ready" &&
+                model.data.modelState.file &&
+                model.data.file &&
+                model.data.modelState.file !== model.data.file && (
+                  <span className="tag" data-tone="warn">restart worker to use {model.data.file}</span>
+                )}
               {isAi && modelReady && (
                 <button className="btn btn-quiet" disabled={dlRunning} onClick={() => startDownload(true)}>
                   {dlRunning ? (dlPhase === "verifying" ? "Checking the file…" : "Downloading…") : "Check / repair the model file"}
@@ -221,7 +238,7 @@ export default function AutomationsPage() {
           <div className="mt-3 rounded-xl p-3 text-sm" style={{ background: "var(--lav-soft)" }}>
             <p className="font-semibold text-ink">AI model</p>
             <p className="mt-1 text-sub">
-              Pick the one that fits this computer&apos;s memory. Only the selected model is loaded; the others stay on disk unused. You can also run{" "}
+              Pick the one that fits this computer&apos;s memory. Only the selected model is loaded; the others stay on disk unused. The worker picks it up within a minute, or right away after a restart if a different model was already loaded. You can also run{" "}
               <code className="font-mono">npm run ai:download</code> in the project folder.
             </p>
             <ul className="mt-2 space-y-2">
@@ -262,6 +279,24 @@ export default function AutomationsPage() {
                 {dl.data.message}
               </p>
             )}
+            {(() => {
+              const st = model.data?.modelState;
+              const workerText = !st || st.state === "idle" ? "not loaded yet (loads within a minute once the assistant is on)" : st.state === "loading" ? "loading into memory…" : st.state === "ready" ? `ready (${st.file ?? "?"})` : "failed to load";
+              const mismatch = st?.state === "ready" && st.file && dl.data.activeFile && st.file !== dl.data.activeFile;
+              return (
+                <div className="mt-2 text-xs text-sub">
+                  <p>
+                    Selected: <span className="font-medium text-ink">{dl.data.activeFile ?? "none"}</span> · Worker: {workerText}
+                    {mismatch && " — a restart is needed to switch to the selected model"}
+                  </p>
+                  {mismatch && (
+                    <button type="button" className="btn btn-quiet mt-1" onClick={restartWorker}>
+                      Restart the worker now
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         )}
         {isAi && !dl.data?.modelFound && model.data && (
@@ -275,9 +310,15 @@ export default function AutomationsPage() {
           </p>
         )}
         {isAi && model.data?.lastError && (
-          <p className="mt-3 rounded-xl p-3 text-sm" style={{ background: "var(--amber-soft)" }} role="alert">
-            {model.data.lastError.message}
-          </p>
+          <div className="mt-3 rounded-xl p-3 text-sm" style={{ background: "var(--amber-soft)" }} role="alert">
+            <p>{model.data.lastError.message}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <button type="button" className="btn btn-primary" onClick={restartWorker}>
+                Restart the worker
+              </button>
+              {restartNote && <span className="text-xs">{restartNote}</span>}
+            </div>
+          </div>
         )}
         {isAi && model.data && (
           <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
