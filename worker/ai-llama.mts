@@ -46,6 +46,8 @@ type Tracks = { answer: Sequence; understand: Sequence };
 
 export function createLlamaChatModel(): ChatModel {
   let loading: Promise<Tracks> | null = null;
+  // Kept so unload() can free the memory: the context holds the sequences, the model the weights, llama the runtime.
+  let runtime: { llama: Llama; model: Model; context: Context } | null = null;
   let queue: Promise<unknown> = Promise.resolve();
 
   async function load(): Promise<Tracks> {
@@ -56,7 +58,19 @@ export function createLlamaChatModel(): ChatModel {
     const llama = await getLlama();
     const model = await llama.loadModel({ modelPath });
     const context = await model.createContext({ contextSize: CONTEXT_TOKENS, sequences: TRACKS });
+    runtime = { llama, model, context };
     return { answer: context.getSequence(), understand: context.getSequence() };
+  }
+
+  /** Frees the loaded model so the next question loads whatever file is selected now. In-flight answers fail fast. */
+  async function unload(): Promise<void> {
+    const r = runtime;
+    runtime = null;
+    loading = null;
+    if (!r) return;
+    await r.context.dispose().catch(() => undefined);
+    await r.model.dispose().catch(() => undefined);
+    await r.llama.dispose().catch(() => undefined);
   }
 
   /** Loads the model once; a missing file is re-checked on every call, so downloading it needs no worker restart. */
@@ -85,6 +99,7 @@ export function createLlamaChatModel(): ChatModel {
     async warmUp() {
       await ensureLoaded();
     },
+    unload,
     complete(input) {
       // A question nobody is waiting for any more (it timed out) is skipped instead of holding up the next one.
       const run = queue.then(() => (input.cancelled?.() ? Promise.reject(new Error("cancelled")) : answer(input)));

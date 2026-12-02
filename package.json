@@ -3,13 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "concurrently -n web,wa -c blue,green --restart-tries 5 --restart-after 3000 \"next dev\" \"tsx worker/index.mts\"",
+    "dev": "concurrently -n web,wa -c blue,green --restart-tries 5 --restart-after 1000 \"next dev\" \"tsx worker/index.mts\"",
     "prod": "npm run start",
     "build": "next build",
-    "start": "prisma db push --skip-generate && concurrently -n web,wa -c blue,green --restart-tries 5 --restart-after 3000 \"next start\" \"tsx worker/index.mts\"",
+    "start": "prisma db push --skip-generate && concurrently -n web,wa -c blue,green --restart-tries 5 --restart-after 1000 \"next start\" \"tsx worker/index.mts\"",
     "start:web": "next start",
     "lint": "eslint",
     "worker": "tsx worker/index.mts",
+    "restart:worker": "tsx scripts/restart-worker.mts",
     "setup": "node scripts/init-env.mjs && prisma db push",
     "dev:web": "next dev",
     "ai:download": "tsx scripts/download-ai-model.mts"

@@ -22,7 +22,7 @@ export async function GET() {
   });
 }
 
-const commandSchema = z.object({ command: z.enum(["CONNECT", "CANCEL", "LOGOUT", "RESTART"]) });
+const commandSchema = z.object({ command: z.enum(["CONNECT", "CANCEL", "LOGOUT", "RESTART", "RELOAD_MODEL"]) });
 
 export async function POST(request: Request) {
   const parsed = commandSchema.safeParse(await request.json().catch(() => null));

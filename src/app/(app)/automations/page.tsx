@@ -106,6 +106,13 @@ export default function AutomationsPage() {
     setTimeout(() => model.reload(), 8000);
     setTimeout(() => dl.reload(), 8000);
   }
+
+  /** Fast fix: frees the model inside the running worker and loads the selected file again — WhatsApp stays connected. */
+  async function reloadModel() {
+    const res = await sendJson("/api/whatsapp", "POST", { command: "RELOAD_MODEL" });
+    setRestartNote(res.ok ? "Reloading the model… ready in a few seconds." : "The worker isn't running — start it again with npm run dev.");
+    setTimeout(() => model.reload(), 8000);
+  }
   const [freshHours, setFreshHours] = useState<string | null>(null);
   const [freshSaved, setFreshSaved] = useState(false);
   const [refreshedNote, setRefreshedNote] = useState("");
@@ -287,11 +294,11 @@ export default function AutomationsPage() {
                 <div className="mt-2 text-xs text-sub">
                   <p>
                     Selected: <span className="font-medium text-ink">{dl.data.activeFile ?? "none"}</span> · Worker: {workerText}
-                    {mismatch && " — a restart is needed to switch to the selected model"}
+                    {mismatch && " — reload the model to switch to the selected one"}
                   </p>
                   {mismatch && (
-                    <button type="button" className="btn btn-quiet mt-1" onClick={restartWorker}>
-                      Restart the worker now
+                    <button type="button" className="btn btn-quiet mt-1" onClick={reloadModel}>
+                      Reload the model now
                     </button>
                   )}
                 </div>

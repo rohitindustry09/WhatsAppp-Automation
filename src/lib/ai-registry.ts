@@ -8,6 +8,8 @@ export interface ChatModel {
   complete(input: { system: string; user: string; maxTokens: number; cancelled?: () => boolean; /** "understand": a short reading of the message, kept on its own track so it never disturbs the work saved for the answers */ lane?: "understand" }): Promise<string>;
   /** Optional: load the model ahead of the first question so the first customer doesn't wait. */
   warmUp?(): Promise<void>;
+  /** Optional: free the model from memory so the next warmUp loads it again (e.g. after the dashboard picks another file). */
+  unload?(): Promise<void>;
 }
 
 // Stored on globalThis so the worker and the bot share one registration however the modules get loaded.

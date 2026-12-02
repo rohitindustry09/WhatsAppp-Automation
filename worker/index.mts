@@ -58,6 +58,8 @@ let sock: WASocket | null = null;
 // True only while the WhatsApp link is open. A socket exists during QR/reconnect too, but cannot send.
 let isConnected = false;
 let accountId = "";
+// Set by main(): frees the loaded AI model so the next load uses the file the dashboard picked. WhatsApp stays connected.
+let requestModelReload: (() => Promise<void>) | null = null;
 // Set when the user cancels pairing, so the close handler goes IDLE instead of reconnecting.
 let stopRequested = false;
 
@@ -314,6 +316,13 @@ async function handleCommands() {
     }
   }
 
+  // Reload only the AI model (no process restart, WhatsApp stays connected): the dashboard's fast fix after
+  // switching models or after the model got stuck.
+  if (account.command === "RELOAD_MODEL") {
+    log.info("model reload requested from the dashboard");
+    await requestModelReload?.();
+  }
+
   // The dashboard's "restart" fix button: exit cleanly and let `npm run dev` / `npm start` (concurrently) start a
   // fresh worker. The linked WhatsApp session resumes by itself; queued messages wait in the outbox.
   if (account.command === "RESTART") {
@@ -412,6 +421,18 @@ async function main() {
   const saveState = (state: string, error?: string, file?: string) =>
     db.setting.upsert({ where: { key: "ai_model_state" }, update: { value: JSON.stringify({ state, error, file, at: new Date().toISOString() }) }, create: { key: "ai_model_state", value: JSON.stringify({ state, error, file, at: new Date().toISOString() }) } }).catch(() => undefined);
   void saveState("idle");
+  // Frees the model and lets the load loop below fetch it again (with the file picked on the dashboard). The loop
+  // only reloads when the assistant is switched on, same as at start-up.
+  requestModelReload = async () => {
+    await chatModel.unload?.().catch((err) => log.warn({ err }, "could not unload the AI model"));
+    loaded = false;
+    loading = false;
+    loadAttempts = 0;
+    nextLoadAt = 0;
+    setModelState("idle");
+    await saveState("idle");
+    log.info("AI model unloaded; it loads again within a few seconds if the assistant is on");
+  };
   void loop(async () => {
     if (loaded || loading || loadAttempts >= 5 || Date.now() < nextLoadAt || !(await findModelFile())) return;
     const on = await db.automation.findFirst({ where: { workspaceId: workspace.id, key: AI_KEY } });
