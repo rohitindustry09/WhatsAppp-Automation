@@ -41,6 +41,16 @@ export const MODELS: CatalogModel[] = [
     dir: MODELS_DIR,
   },
   {
+    id: "llama3.2-1b",
+    label: "Llama 3.2 1B",
+    blurb: "Meta's small model (~0.8 GB, ~1.2 GB RAM in use). Good instruction following, compact.",
+    file: "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
+    url: "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf",
+    size: 807694464,
+    sha256: "6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83",
+    dir: MODELS_DIR,
+  },
+  {
     id: "qwen2.5-1.5b",
     label: "Qwen2.5 1.5B",
     blurb: "Balanced (~1.1 GB, ~1.5 GB RAM in use). Good answers for most shops.",

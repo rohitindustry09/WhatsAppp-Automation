@@ -1,7 +1,7 @@
 // Downloads the local AI model into worker/models and checks it (the same code the dashboard's download button uses).
 //
 //   npm run ai:download                 # the default model (Qwen2.5-1.5B)
-//   npm run ai:download -- qwen2.5-0.5b # or pick one: qwen2.5-0.5b | qwen2.5-1.5b | qwen3-1.7b | qwen2.5-3b
+//   npm run ai:download -- <id>   # qwen2.5-0.5b | llama3.2-1b | qwen2.5-1.5b | qwen3-1.7b | qwen2.5-3b
 //
 // A cut-off download continues where it stopped.
 import "dotenv/config";
